@@ -14,7 +14,7 @@ export const resetAllGrids = async (tournamentId: string) => {
       await prisma.match.deleteMany({ where: { categoryId: cat.id } });
       await prisma.fighter.updateMany({
         where: { categoryId: cat.id },
-        data: { order: 0 },
+        data: { order: 0, place: null },
       });
     }
   } catch (err) {

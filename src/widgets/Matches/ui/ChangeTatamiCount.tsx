@@ -8,8 +8,10 @@ import { toast } from 'sonner';
 
 export default function ChangeTatamiCount({
   tournamentId,
+  includeBronze,
 }: {
   tournamentId: string;
+  includeBronze: boolean;
 }) {
   const [tatamiInput, setTatamiInput] = useState('2');
   const [isPending, startTransition] = useTransition();
@@ -24,7 +26,7 @@ export default function ChangeTatamiCount({
 
     startTransition(async () => {
       try {
-        await scheduleMatches(tournamentId, count);
+        await scheduleMatches(tournamentId, count, includeBronze);
         toast.success('Матчи успешно распределены по коврам!');
         router.refresh();
       } catch (err) {
@@ -49,6 +51,7 @@ export default function ChangeTatamiCount({
           disabled={isPending}
         />
       </div>
+
       <Button
         onClick={handleSchedule}
         disabled={isPending}

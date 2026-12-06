@@ -55,7 +55,7 @@ export default function CreateTournamentForm() {
       startDate: val.date.from,
       endDate: val.date.to,
     })
-      .then(res => {
+      .then(() => {
         hideLoading();
         toast.success('Турнир успешно создан');
         router.back();

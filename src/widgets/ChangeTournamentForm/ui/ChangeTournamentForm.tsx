@@ -61,7 +61,7 @@ export default function ChangeTournamentForm({
       startDate: val.date.from,
       endDate: val.date.to,
     })
-      .then(res => {
+      .then(() => {
         hideLoading();
         toast.success('Турнир успешно изменен');
         router.push('/admin');

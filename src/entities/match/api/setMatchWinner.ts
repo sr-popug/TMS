@@ -128,11 +128,70 @@ export const setMatchWinner = async (matchId: string, winnerId: number) => {
         }
       };
 
+      // Участники боя за 3 место = проигравшие полуфиналисты.
+      const syncBronzeMatch = async (
+        categoryId: string | null,
+      ): Promise<void> => {
+        if (!categoryId) return;
+
+        const maxRound = (
+          await tx.match.aggregate({
+            where: { categoryId },
+            _max: { round: true },
+          })
+        )._max.round;
+        if (!maxRound || maxRound < 2) return;
+
+        const bronze = await tx.match.findFirst({
+          where: { categoryId, round: maxRound, number: 2 },
+        });
+        if (!bronze) return;
+
+        const semis = await tx.match.findMany({
+          where: { categoryId, round: maxRound - 1 },
+          orderBy: { number: 'asc' },
+        });
+
+        const loserId = (semi: (typeof semis)[number]): number | null => {
+          if (semi.winner == null) return null;
+          if (semi.fighter1Id === semi.winner) return semi.fighter2Id;
+          if (semi.fighter2Id === semi.winner) return semi.fighter1Id;
+          return null;
+        };
+
+        const fighter1Id = semis[0] ? loserId(semis[0]) : null;
+        const fighter2Id = semis[1] ? loserId(semis[1]) : null;
+
+        if (
+          bronze.fighter1Id === fighter1Id &&
+          bronze.fighter2Id === fighter2Id
+        ) {
+          return;
+        }
+
+        await tx.match.update({
+          where: { id: bronze.id },
+          data: {
+            fighter1Id,
+            fighter2Id,
+            // Старый результат за 3 место больше не актуален.
+            winner: null,
+          },
+        });
+      };
+
       if (previousWinnerId && previousWinnerId !== winnerId) {
         await clearFuture(match, previousWinnerId);
       }
 
       await advance(match, winnerId);
+      await syncBronzeMatch(match.categoryId);
+
+      // Результат изменился — ручное распределение мест устарело.
+      await tx.fighter.updateMany({
+        where: { categoryId: match.categoryId },
+        data: { place: null },
+      });
     });
 
     revalidatePath('/', 'layout');

@@ -21,7 +21,7 @@ import {
   Search,
   Weight,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { FighterWithRelations } from '../types';
 import AddFighterForm from './AddFighterForm';
@@ -51,9 +51,7 @@ export default function FightersList({
   const [editingFighter, setEditingFighter] =
     useState<FighterWithRelations | null>(null);
 
-  const loadFighters = () => {
-    setIsLoading(true);
-
+  const loadFighters = useCallback(() => {
     Promise.all([getAllFighters(tournamentId), getCategories(tournamentId)])
       .then(([fightersData, categoriesData]) => {
         const data = fightersData as FighterWithRelations[];
@@ -89,17 +87,22 @@ export default function FightersList({
         toast.error(message);
       })
       .finally(() => setIsLoading(false));
+  }, [tournamentId]);
+
+  const reloadFighters = () => {
+    setIsLoading(true);
+    loadFighters();
   };
 
   useEffect(() => {
     loadFighters();
-  }, [tournamentId]);
+  }, [loadFighters]);
 
   const handleDelete = async (id: number) => {
     try {
       await deleteFighter(id);
       toast.success('Боец удалён');
-      loadFighters();
+      reloadFighters();
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Ошибка при удалении';
@@ -185,7 +188,7 @@ export default function FightersList({
         tournamentId={tournamentId}
         clubs={clubs}
         categories={categories}
-        onSuccess={loadFighters}
+        onSuccess={reloadFighters}
         onClubCreated={handleClubCreated}
       />
 

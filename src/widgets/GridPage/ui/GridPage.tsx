@@ -1,62 +1,83 @@
 'use client';
-import { getGridMatches } from '@/entities/match';
-import { Button } from '@/shared/ui/button';
-import { ArrowLeft, Swords } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { toast } from 'sonner';
 
+import { setFighterPlace } from '@/entities/fighter';
+import { getGridMatches, setMatchWinner } from '@/entities/match';
+import { describeError } from '@/shared/lib/describeError';
+import { Button } from '@/shared/ui/button';
+import { GridResults } from '@/widgets/GridResults';
+import { ArrowLeft, Swords } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState, useTransition } from 'react';
+import { toast } from 'sonner';
+import type { GridMatch } from '../types';
 import GridTree from './GridTree';
 
-interface FighterInfo {
-  id: number;
-  name: string;
-  club: { title: string } | null;
-  order: number;
-}
-
-interface MatchInfo {
-  id: string;
-  round: number;
-  number: number;
-  fighter1: FighterInfo | null;
-  fighter2: FighterInfo | null;
-  winner: number | null;
-}
-
-export default function GridPage({
-  categoryId,
-
-  tournamentId,
-}: {
-  categoryId: string;
-
-  tournamentId: string;
-}) {
-  const [matches, setMatches] = useState<MatchInfo[]>([]);
+export default function GridPage({ categoryId }: { categoryId: string }) {
+  const [matches, setMatches] = useState<GridMatch[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isSaving, startSaving] = useTransition();
   const router = useRouter();
+
+  const reload = useCallback(async () => {
+    const data = await getGridMatches(categoryId);
+    setMatches(data as GridMatch[]);
+  }, [categoryId]);
 
   useEffect(() => {
     let ignore = false;
+
     getGridMatches(categoryId)
       .then(data => {
-        if (!ignore) setMatches(data as MatchInfo[]);
+        if (!ignore) setMatches(data as GridMatch[]);
       })
       .catch(err => {
-        if (!ignore) {
-          const message =
-            err instanceof Error ? err.message : 'Не удалось загрузить сетку';
-          toast.error(message);
-        }
+        if (!ignore) toast.error(describeError(err));
       })
       .finally(() => {
         if (!ignore) setLoading(false);
       });
+
     return () => {
       ignore = true;
     };
   }, [categoryId]);
+
+  const handleSelectWinner = (matchId: string, fighterId: number) => {
+    const match = matches.find(item => item.id === matchId);
+    if (!match) return;
+
+    // Пока бой не распределён по коврам, менять победителя нельзя:
+    // расписание перестанет соответствовать результатам.
+    if (match.tatami == null || match.slotNumber == null) {
+      toast.error('Нельзя определить победителя', {
+        description:
+          'Поединок ещё не распределён по коврам. Сначала сформируйте расписание на странице «Поединки».',
+      });
+      return;
+    }
+
+    startSaving(async () => {
+      try {
+        await setMatchWinner(matchId, fighterId);
+        await reload();
+        toast.success('Результат сохранён');
+      } catch (err) {
+        toast.error(describeError(err));
+      }
+    });
+  };
+
+  const handlePlaceChange = (fighterId: number, place: number | null) => {
+    startSaving(async () => {
+      try {
+        await setFighterPlace(fighterId, place);
+        await reload();
+        toast.success('Место сохранено');
+      } catch (err) {
+        toast.error(describeError(err));
+      }
+    });
+  };
 
   if (loading) {
     return (
@@ -74,7 +95,17 @@ export default function GridPage({
         </Button>
       </div>
 
-      <GridTree matches={matches} />
+      <GridTree
+        matches={matches}
+        isSaving={isSaving}
+        onSelectWinner={handleSelectWinner}
+      />
+
+      <GridResults
+        matches={matches}
+        isSaving={isSaving}
+        onPlaceChange={handlePlaceChange}
+      />
     </div>
   );
 }

@@ -11,6 +11,6 @@ export const resetGrid = async (categoryId: string) => {
 
   await prisma.fighter.updateMany({
     where: { categoryId },
-    data: { order: 0 },
+    data: { order: 0, place: null },
   });
 };

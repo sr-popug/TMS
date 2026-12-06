@@ -8,6 +8,7 @@ import { getMatchesWithCategory } from './getMatchesWithCategory';
 export const scheduleMatches = async (
   tournamentId: string,
   tatamiCount: number,
+  includeBronzeMatch = false,
 ) => {
   await requireAdmin();
 
@@ -18,16 +19,46 @@ export const scheduleMatches = async (
 
     const matches = await getMatchesWithCategory(tournamentId);
 
-    const sortedMatches = matches
+    const positionKey = (
+      categoryId: string | null,
+      round: number,
+      number: number,
+    ) => `${categoryId ?? 'none'}:${round}:${number}`;
+
+    const byPosition = new Map<string, (typeof matches)[number]>(
+      matches.map(
+        m => [positionKey(m.categoryId, m.round, m.number), m] as const,
+      ),
+    );
+
+    const maxRoundByCategory = new Map<string | null, number>();
+    for (const match of matches) {
+      const current = maxRoundByCategory.get(match.categoryId) ?? 0;
+      if (match.round > current) {
+        maxRoundByCategory.set(match.categoryId, match.round);
+      }
+    }
+
+    const isBronzeMatch = (match: (typeof matches)[number]) => {
+      const maxRound = maxRoundByCategory.get(match.categoryId) ?? 0;
+      return maxRound >= 2 && match.round === maxRound && match.number === 2;
+    };
+
+    // Планируем ВСЕ незавершённые поединки, включая будущие раунды:
+    // у них может быть известен один участник или ни одного.
+    // Завершённые (bye/сыгранные) не занимают время на ковре.
+    const toSchedule = matches
       .filter(
-        el =>
-          (el.category?.fighters.length ?? 0) > 1 &&
-          el.fighter1Id != null &&
-          el.fighter2Id != null &&
-          el.winner == null,
+        m =>
+          m.winner == null && (includeBronzeMatch || !isBronzeMatch(m)),
       )
       .sort((a, b) => {
         if (a.round !== b.round) return a.round - b.round;
+
+        // Бой за 3 место всегда идёт раньше финала.
+        const aBronze = isBronzeMatch(a);
+        const bBronze = isBronzeMatch(b);
+        if (aBronze !== bBronze) return aBronze ? -1 : 1;
 
         const aAge = a.category?.age || '';
         const bAge = b.category?.age || '';
@@ -35,14 +66,8 @@ export const scheduleMatches = async (
 
         const aWeight = a.category?.weight || '';
         const bWeight = b.category?.weight || '';
-        if (aWeight !== bWeight) {
-          const diff = parseFloat(aWeight) - parseFloat(bWeight);
-          if (!Number.isNaN(diff) && diff !== 0) return diff;
-        }
-
-        const aHasFighters = a.fighter1Id && a.fighter2Id ? 1 : 0;
-        const bHasFighters = b.fighter1Id && b.fighter2Id ? 1 : 0;
-        if (bHasFighters !== aHasFighters) return bHasFighters - aHasFighters;
+        const diff = parseFloat(aWeight) - parseFloat(bWeight);
+        if (!Number.isNaN(diff) && diff !== 0) return diff;
 
         return a.number - b.number;
       });
@@ -55,43 +80,62 @@ export const scheduleMatches = async (
       timeline[t] = {};
     }
 
-    let currentRound = sortedMatches[0]?.round || 1;
+    let currentRound = toSchedule[0]?.round || 1;
     let ageTatamiMap: Record<string, number> = {};
 
-    const isFighterBusy = (
-      fighterIds: number[],
-      slot: number,
-      tatami: number,
-    ): boolean => {
-      for (let s = slot - 1; s <= slot + 1; s++) {
-        const busyIds = timeline[tatami][s] || [];
-        if (fighterIds.some(id => busyIds.includes(id))) return true;
+    const isFighterBusy = (fighterIds: number[], slot: number): boolean => {
+      if (fighterIds.length === 0) return false;
+
+      for (let t = 1; t <= tatamiCount; t++) {
+        for (let s = slot - 1; s <= slot + 1; s++) {
+          const busyIds = timeline[t][s] || [];
+          if (fighterIds.some(id => busyIds.includes(id))) return true;
+        }
       }
       return false;
     };
 
+    const assignedSlots = new Map<string, number>();
     const assignments: {
       id: string;
       tatami: number;
       slotNumber: number;
     }[] = [];
 
-    for (const match of sortedMatches) {
+    for (const match of toSchedule) {
       if (match.round !== currentRound) {
         currentRound = match.round;
         ageTatamiMap = {};
       }
 
       const ageGroup = match.category?.age || 'without_age';
-      const currentFighterIds = [match.fighter1Id, match.fighter2Id].filter(
+
+      // Матч не может начаться раньше, чем закончатся оба боя, из которых
+      // определятся его участники.
+      // Бой за 3 место зависит от полуфиналов 1 и 2, а не от матчей 2n-1/2n.
+      const feederNumbers = isBronzeMatch(match)
+        ? [1, 2]
+        : [match.number * 2 - 1, match.number * 2];
+
+      const feederSlots = feederNumbers
+        .map(feederNumber =>
+          byPosition.get(
+            positionKey(match.categoryId, match.round - 1, feederNumber),
+          ),
+        )
+        .map(feeder => (feeder ? assignedSlots.get(feeder.id) : undefined))
+        .filter((slot): slot is number => slot != null);
+
+      const earliestSlot = feederSlots.length
+        ? Math.max(...feederSlots) + 1
+        : 1;
+
+      const knownFighterIds = [match.fighter1Id, match.fighter2Id].filter(
         (id): id is number => id != null,
       );
 
-      let targetTatami = 1;
-
-      if (ageTatamiMap[ageGroup]) {
-        targetTatami = ageTatamiMap[ageGroup];
-      } else {
+      let targetTatami = ageTatamiMap[ageGroup];
+      if (!targetTatami) {
         let minMatches = Infinity;
         for (let t = 1; t <= tatamiCount; t++) {
           if (tatamiSlots[t] < minMatches) {
@@ -102,32 +146,34 @@ export const scheduleMatches = async (
         ageTatamiMap[ageGroup] = targetTatami;
       }
 
-      let currentSlot = tatamiSlots[targetTatami];
-
-      while (isFighterBusy(currentFighterIds, currentSlot, targetTatami)) {
-        currentSlot++;
+      let slot = Math.max(tatamiSlots[targetTatami], earliestSlot);
+      while (isFighterBusy(knownFighterIds, slot)) {
+        slot++;
       }
 
-      if (currentFighterIds.length > 0) {
-        timeline[targetTatami][currentSlot] = currentFighterIds;
+      if (knownFighterIds.length > 0) {
+        timeline[targetTatami][slot] = knownFighterIds;
       }
 
+      assignedSlots.set(match.id, slot);
       assignments.push({
         id: match.id,
         tatami: targetTatami,
-        slotNumber: currentSlot,
+        slotNumber: slot,
       });
 
-      if (currentSlot >= tatamiSlots[targetTatami]) {
-        tatamiSlots[targetTatami] = currentSlot + 1;
+      if (slot >= tatamiSlots[targetTatami]) {
+        tatamiSlots[targetTatami] = slot + 1;
       }
     }
 
     // Сброс и запись нового распределения одной транзакцией:
     // при ошибке старое расписание не будет потеряно.
     await prisma.$transaction([
+      // У завершённых боёв сохраняем место на ковре, чтобы они оставались
+      // видны в списке (их можно скрыть переключателем в UI).
       prisma.match.updateMany({
-        where: { tournamentId },
+        where: { tournamentId, winner: null },
         data: { tatami: null, slotNumber: null },
       }),
       ...assignments.map(assignment =>

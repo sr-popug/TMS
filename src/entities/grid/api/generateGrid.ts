@@ -22,6 +22,10 @@ export const generateGrid = async (categoryId: string) => {
   const { matches, order } = buildBracket(category.fighters.map(f => f.id));
 
   await prisma.$transaction([
+    prisma.fighter.updateMany({
+      where: { categoryId },
+      data: { place: null },
+    }),
     ...order.map((fighterId, index) =>
       prisma.fighter.update({
         where: { id: fighterId },

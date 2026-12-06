@@ -15,7 +15,7 @@ import {
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Search, Swords, Trophy } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { GridInfo } from '../types';
 import GridCard from './GridCard';
@@ -63,9 +63,17 @@ export default function GridsList({ tournamentId }: { tournamentId: string }) {
     }
   };
 
-  const filtered = grids.filter(g =>
-    g.categoryLabel.toLowerCase().includes(search.toLowerCase()),
-  );
+  // Одна строка поиска: каждое введённое слово должно найтись
+  // в подписи категории (возраст / вес).
+  const filtered = useMemo(() => {
+    const tokens = search.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return grids;
+
+    return grids.filter(grid => {
+      const label = grid.categoryLabel.toLowerCase();
+      return tokens.every(token => label.includes(token));
+    });
+  }, [grids, search]);
 
   if (loading) {
     return <GridSkeleton />;
@@ -77,7 +85,7 @@ export default function GridsList({ tournamentId }: { tournamentId: string }) {
         <div className='relative max-w-sm'>
           <Search className='absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground' />
           <Input
-            placeholder='Поиск по категории...'
+            placeholder='Поиск по возрасту или весу...'
             value={search}
             onChange={e => setSearch(e.target.value)}
             className='pl-8'

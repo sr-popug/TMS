@@ -17,21 +17,59 @@ export default function Match({ tournamentId, initialMatches, match }: Props) {
   // после ответа сервера (router.refresh) доверяем данным из props.
   const effectiveWinner = isWinnerPending ? localWinner : match.winner;
 
-  const getRoundLabel = (currentRound: number, categoryId: string | null) => {
-    if (!categoryId) return `Раунд ${currentRound}`;
+  const categoryMatches = initialMatches.filter(
+    m => m.categoryId === match.categoryId,
+  );
+  const maxRound = categoryMatches.length
+    ? Math.max(...categoryMatches.map(m => m.round))
+    : match.round;
+  const isBronzeMatch =
+    maxRound >= 2 && match.round === maxRound && match.number === 2;
 
-    const categoryMatches = initialMatches.filter(
-      m => m.categoryId === categoryId,
-    );
-    const maxRound = Math.max(...categoryMatches.map(m => m.round), 1);
+  const getRoundLabel = () => {
+    if (isBronzeMatch) return 'Бой за 3 место';
+    if (!match.categoryId) return `Раунд ${match.round}`;
 
-    if (currentRound === maxRound) return 'Финал';
-    if (currentRound === maxRound - 1 && maxRound > 1) return '1/2 финала';
-    if (currentRound === maxRound - 2 && maxRound > 2) return '1/4 финала';
-    if (currentRound === maxRound - 3 && maxRound > 3) return '1/8 финала';
+    if (match.round === maxRound) return 'Финал';
+    if (match.round === maxRound - 1 && maxRound > 1) return '1/2 финала';
+    if (match.round === maxRound - 2 && maxRound > 2) return '1/4 финала';
+    if (match.round === maxRound - 3 && maxRound > 3) return '1/8 финала';
 
-    return `${currentRound}-й круг`;
+    return `${match.round}-й круг`;
   };
+
+  // Для неизвестного участника показываем, из какого боя он определится.
+  const getSideLabel = (
+    side: 1 | 2,
+    fighter: { name: string } | null | undefined,
+  ) => {
+    if (fighter) return fighter.name;
+
+    // В бою за 3 место играют проигравшие полуфиналисты.
+    if (isBronzeMatch) {
+      const semi = categoryMatches.find(
+        m => m.round === match.round - 1 && m.number === side,
+      );
+      const suffix = semi?.slotNumber != null ? ` №${semi.slotNumber}` : '';
+      return `Проигравший полуфинала${suffix}`;
+    }
+
+    const feederNumber = side === 1 ? match.number * 2 - 1 : match.number * 2;
+    const feeder = categoryMatches.find(
+      m => m.round === match.round - 1 && m.number === feederNumber,
+    );
+
+    if (feeder?.slotNumber != null) {
+      const tatami =
+        feeder.tatami != null && feeder.tatami !== match.tatami
+          ? ` (ковёр ${feeder.tatami})`
+          : '';
+      return `Победитель боя ${feeder.slotNumber}${tatami}`;
+    }
+
+    return `Победитель боя ${feederNumber}`;
+  };
+
   const handleSelectWinner = (
     matchId: string,
     fighterId: number | undefined,
@@ -44,7 +82,7 @@ export default function Match({ tournamentId, initialMatches, match }: Props) {
         await setMatchWinner(matchId, fighterId);
         toast.success('Результат сохранен, сетка обновлена!');
         router.refresh();
-      } catch (err) {
+      } catch {
         setLocalWinner(match.winner);
         toast.error('Не удалось сохранить победителя');
       }
@@ -60,7 +98,7 @@ export default function Match({ tournamentId, initialMatches, match }: Props) {
           Бой №{match.slotNumber}
         </span>
         <span className='bg-primary/10 text-primary px-1.5 py-0.5 rounded font-medium'>
-          {getRoundLabel(match.round, match.categoryId)}
+          {getRoundLabel()}
         </span>
       </div>
 
@@ -76,9 +114,7 @@ export default function Match({ tournamentId, initialMatches, match }: Props) {
                                   : 'hover:bg-zinc-100 dark:hover:bg-zinc-800 text-foreground'
                               } ${!match.fighter1?.id ? 'opacity-60 cursor-not-allowed' : ''}`}
         >
-          <span className='truncate'>
-            {match.fighter1?.name || 'Определится позже'}
-          </span>
+          <span className='truncate'>{getSideLabel(1, match.fighter1)}</span>
           <span className='text-sm text-muted-foreground truncate ml-2'>
             {match.fighter1?.club?.title || ''}
           </span>
@@ -97,9 +133,7 @@ export default function Match({ tournamentId, initialMatches, match }: Props) {
                                   : 'hover:bg-zinc-100 dark:hover:bg-zinc-800 text-foreground'
                               } ${!match.fighter2?.id ? 'opacity-60 cursor-not-allowed' : ''}`}
         >
-          <span className='truncate'>
-            {match.fighter2?.name || 'Определится позже'}
-          </span>
+          <span className='truncate'>{getSideLabel(2, match.fighter2)}</span>
           <span className='text-sm text-muted-foreground truncate ml-2'>
             {match.fighter2?.club?.title || ''}
           </span>

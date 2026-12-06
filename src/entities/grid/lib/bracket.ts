@@ -62,6 +62,38 @@ export function buildBracket(fighterIds: number[]): BracketResult {
     return { matches: [], order: [] };
   }
 
+  // Трое бойцов играют круговую (каждый с каждым): победитель
+  // определяется по количеству побед, а не по олимпийской сетке.
+  if (count === 3) {
+    const [first, second, third] = shuffled;
+    return {
+      matches: [
+        {
+          round: 1,
+          number: 1,
+          fighter1Id: first,
+          fighter2Id: second,
+          winner: null,
+        },
+        {
+          round: 1,
+          number: 2,
+          fighter1Id: second,
+          fighter2Id: third,
+          winner: null,
+        },
+        {
+          round: 1,
+          number: 3,
+          fighter1Id: first,
+          fighter2Id: third,
+          winner: null,
+        },
+      ],
+      order: shuffled,
+    };
+  }
+
   // Для одного бойца нужен хотя бы один матч-слот.
   const size = Math.max(2, 2 ** Math.ceil(Math.log2(count)));
   const totalRounds = Math.log2(size);
@@ -161,6 +193,18 @@ export function buildBracket(fighterIds: number[]): BracketResult {
     }
 
     previous = current;
+  }
+
+  // Бой за 3-е место между проигравшими полуфиналистами.
+  // Участники проставляются при сохранении результатов полуфиналов.
+  if (totalRounds >= 2) {
+    matches.push({
+      round: totalRounds,
+      number: 2,
+      fighter1Id: null,
+      fighter2Id: null,
+      winner: null,
+    });
   }
 
   return { matches, order: shuffled };

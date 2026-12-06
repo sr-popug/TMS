@@ -21,10 +21,26 @@ test('два бойца играют один матч', () => {
   assert.equal(matches[0].winner, null);
 });
 
-test('полная сетка на 4 и 8 бойцов содержит n - 1 матчей', () => {
+test('трое бойцов играют круговую: каждый с каждым', () => {
+  const { matches } = buildBracket([1, 2, 3]);
+  assert.equal(matches.length, 3);
+  assert.ok(matches.every(m => m.round === 1 && m.winner === null));
+
+  const pairs = matches.map(m =>
+    [m.fighter1Id, m.fighter2Id].sort((a, b) => a! - b!).join('-'),
+  );
+  assert.deepEqual([...pairs].sort(), ['1-2', '1-3', '2-3']);
+});
+
+test('полная сетка на 4 и 8 бойцов: n - 1 боев + бой за 3 место', () => {
   for (const n of [4, 8]) {
     const { matches } = buildBracket(range(n));
-    assert.equal(matches.length, n - 1, `n = ${n}`);
+    assert.equal(matches.length, n, `n = ${n}`);
+    assert.equal(
+      matches.filter(m => m.round === Math.max(...matches.map(x => x.round)) && m.number === 2).length,
+      1,
+      `нет боя за 3 место при n = ${n}`,
+    );
   }
 });
 

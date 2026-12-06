@@ -104,6 +104,8 @@ model Fighter {
   name         String
   birthday     DateTime
   weight       Float
+  /** Ручное распределение мест (для круговой при равенстве побед). */
+  place        Int?
   club   Club? @relation(fields: [clubId], references: [id])
   clubId Int?
 

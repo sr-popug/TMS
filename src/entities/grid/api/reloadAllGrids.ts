@@ -25,7 +25,7 @@ export const reloadAllGrids = async (tournamentId: string) => {
 
     await prisma.fighter.updateMany({
       where: { categoryId: { in: categoryIds } },
-      data: { order: 0 },
+      data: { order: 0, place: null },
     });
 
     for (const cat of categories) {

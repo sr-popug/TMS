@@ -4,7 +4,7 @@ import { prisma } from '@/shared/config';
 import { requireAdmin } from '@/shared/lib/auth/session';
 import type { Fighter } from '@/shared/lib/prisma/client';
 
-export const changeFighter = async (fighter: Fighter) => {
+export const changeFighter = async (fighter: Omit<Fighter, 'place'>) => {
   await requireAdmin();
   try {
     const {

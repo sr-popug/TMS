@@ -56,7 +56,7 @@ export default function AddFighterForm({
     watch,
     setValue,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { isSubmitting },
   } = useForm<FormValues>({
     defaultValues: {
       name: '',
