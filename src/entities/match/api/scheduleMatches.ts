@@ -53,7 +53,14 @@ export const scheduleMatches = async (
           m.winner == null && (includeBronzeMatch || !isBronzeMatch(m)),
       )
       .sort((a, b) => {
-        if (a.round !== b.round) return a.round - b.round;
+        // Стадия от финала: у 1/16 глубина 3, у финала 0. Сначала самые
+        // ранние круги ВСЕХ категорий, финалы (3-е, затем 1-е) в конце.
+        const depth = (m: (typeof matches)[number]) =>
+          (maxRoundByCategory.get(m.categoryId) ?? m.round) - m.round;
+
+        const aDepth = depth(a);
+        const bDepth = depth(b);
+        if (aDepth !== bDepth) return bDepth - aDepth;
 
         // Бой за 3 место всегда идёт раньше финала.
         const aBronze = isBronzeMatch(a);
@@ -80,8 +87,8 @@ export const scheduleMatches = async (
       timeline[t] = {};
     }
 
-    let currentRound = toSchedule[0]?.round || 1;
-    let ageTatamiMap: Record<string, number> = {};
+    // Категория закрепляется за одним ковром на весь турнир.
+    const categoryTatami = new Map<string | null, number>();
 
     const isFighterBusy = (fighterIds: number[], slot: number): boolean => {
       if (fighterIds.length === 0) return false;
@@ -102,14 +109,32 @@ export const scheduleMatches = async (
       slotNumber: number;
     }[] = [];
 
+    // Раскладываем категории по коврам так, чтобы общее число боев
+    // на коврах было максимально одинаковым: крупные категории
+    // назначаем первыми на самый свободный ковёр.
+    const matchesPerCategory = new Map<string | null, number>();
     for (const match of toSchedule) {
-      if (match.round !== currentRound) {
-        currentRound = match.round;
-        ageTatamiMap = {};
+      matchesPerCategory.set(
+        match.categoryId,
+        (matchesPerCategory.get(match.categoryId) ?? 0) + 1,
+      );
+    }
+
+    const tatamiLoad: Record<number, number> = {};
+    for (let t = 1; t <= tatamiCount; t++) tatamiLoad[t] = 0;
+
+    for (const [categoryId, count] of [...matchesPerCategory.entries()].sort(
+      (a, b) => b[1] - a[1],
+    )) {
+      let bestTatami = 1;
+      for (let t = 2; t <= tatamiCount; t++) {
+        if (tatamiLoad[t] < tatamiLoad[bestTatami]) bestTatami = t;
       }
+      categoryTatami.set(categoryId, bestTatami);
+      tatamiLoad[bestTatami] += count;
+    }
 
-      const ageGroup = match.category?.age || 'without_age';
-
+    for (const match of toSchedule) {
       // Матч не может начаться раньше, чем закончатся оба боя, из которых
       // определятся его участники.
       // Бой за 3 место зависит от полуфиналов 1 и 2, а не от матчей 2n-1/2n.
@@ -134,17 +159,7 @@ export const scheduleMatches = async (
         (id): id is number => id != null,
       );
 
-      let targetTatami = ageTatamiMap[ageGroup];
-      if (!targetTatami) {
-        let minMatches = Infinity;
-        for (let t = 1; t <= tatamiCount; t++) {
-          if (tatamiSlots[t] < minMatches) {
-            minMatches = tatamiSlots[t];
-            targetTatami = t;
-          }
-        }
-        ageTatamiMap[ageGroup] = targetTatami;
-      }
+      const targetTatami = categoryTatami.get(match.categoryId) ?? 1;
 
       let slot = Math.max(tatamiSlots[targetTatami], earliestSlot);
       while (isFighterBusy(knownFighterIds, slot)) {
@@ -185,7 +200,7 @@ export const scheduleMatches = async (
           },
         }),
       ),
-    ]);
+    ], { timeout: 60000, maxWait: 15000 });
 
     revalidatePath('/', 'layout');
   } catch (err) {

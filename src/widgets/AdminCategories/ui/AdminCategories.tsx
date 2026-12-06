@@ -1,5 +1,6 @@
 'use client';
 import { changeCategories, getCategories } from '@/entities/category';
+import { MMA_PRESET } from '@/shared/config/mmaPreset';
 import type { Category } from '@/shared/lib/prisma/client';
 import { useLoadingStore } from '@/shared/model';
 import { MiniLoader } from '@/shared/ui';
@@ -18,50 +19,6 @@ import { toast } from 'sonner';
 import { AgeCategory } from '../types';
 import CategoryElement from './CategoryElement';
 
-const MMA_PRESET: { age: string; weights: string[] }[] = [
-  {
-    age: '12-13',
-    weights: ['32', '36', '40', '44', '48', '52', '57', '62', '67'],
-  },
-  {
-    age: '14-15',
-    weights: ['36', '40', '44', '48', '52', '57', '62', '67', '73', '80'],
-  },
-  {
-    age: '16-17',
-    weights: ['48', '52', '57', '61.2', '65.8', '70.3', '77.1', '83.9', '93'],
-  },
-  {
-    age: '18-20',
-    weights: [
-      '52.2',
-      '56.7',
-      '61.2',
-      '65.8',
-      '70.3',
-      '77.1',
-      '83.9',
-      '93',
-      '120.2',
-      '120.2+',
-    ],
-  },
-  {
-    age: '18+',
-    weights: [
-      '52.2',
-      '56.7',
-      '61.2',
-      '65.8',
-      '70.3',
-      '77.1',
-      '83.9',
-      '93',
-      '120.2',
-      '120.2+',
-    ],
-  },
-];
 export default function AdminCategories({
   tournamentId,
 }: {

@@ -30,13 +30,14 @@ export default function Tatami({
       </div>
 
       <div className='flex flex-col gap-3 w-full'>
-        {currentMatches.map(match => {
+        {currentMatches.map((match, index) => {
           return (
             <Match
               match={match}
               key={match.id}
               tournamentId={tournamentId}
               initialMatches={initialMatches}
+              displayNumber={index + 1}
             />
           );
         })}

@@ -46,6 +46,45 @@ export default function GridTree({
   const canFightBronze =
     visibleBronze?.fighter1 != null && visibleBronze?.fighter2 != null;
 
+  // Номера боев как в разделе «Поединки»: на каждом ковре своя нумерация 1..n.
+  const fightNumbers = new Map<string, number>();
+  {
+    const byTatami = new Map<number, GridMatch[]>();
+    for (const item of matches) {
+      if (item.tatami == null) continue;
+      const list = byTatami.get(item.tatami) ?? [];
+      list.push(item);
+      byTatami.set(item.tatami, list);
+    }
+    for (const list of byTatami.values()) {
+      [...list]
+        .sort((a, b) => (a.slotNumber ?? 0) - (b.slotNumber ?? 0))
+        .forEach((item, index) => fightNumbers.set(item.id, index + 1));
+    }
+  }
+
+  /**
+   * Подпись неизвестного участника. `null` — соперника никогда не будет
+   * (например, в категории всего один человек), тогда строку не рисуем.
+   */
+  const sidePlaceholder = (match: GridMatch, side: 1 | 2): string | null => {
+    const feederNumber = side === 1 ? match.number * 2 - 1 : match.number * 2;
+    const feeder = matches.find(
+      item =>
+        item.categoryId === match.categoryId &&
+        item.round === match.round - 1 &&
+        item.number === feederNumber,
+    );
+
+    if (!feeder) return null;
+
+    const fightNumber = fightNumbers.get(feeder.id) ?? feeder.slotNumber;
+    if (fightNumber == null) return 'Победитель боя (не распределён)';
+
+    const tatami = feeder.tatami != null ? ` (ковёр ${feeder.tatami})` : '';
+    return `Победитель боя ${fightNumber}${tatami}`;
+  };
+
   // Базовые константы размеров
   const matchHeight = 64;
   const matchWidth = 192;
@@ -120,6 +159,8 @@ export default function GridTree({
                     const topPosition = centerY - matchHeight / 2; // Сдвигаем карточку вверх на половину её высоты, чтобы она была строго по центру
                     const canFight =
                       match.fighter1 != null && match.fighter2 != null;
+                    const placeholder1 = sidePlaceholder(match, 1);
+                    const placeholder2 = sidePlaceholder(match, 2);
 
                     return (
                       <div
@@ -132,31 +173,38 @@ export default function GridTree({
                         }}
                       >
                         <div className='px-3 py-1'>
-                          <MatchRow
-                            fighter={match.fighter1}
-                            isWinner={match.winner === match.fighter1?.id}
-                            isFinal={isLast}
-                            placeholder={`Победитель боя ${match.number * 2 - 1}`}
-                            disabled={!canFight || isSaving}
-                            onClick={() => {
-                              if (match.fighter1 && onSelectWinner) {
-                                onSelectWinner(match.id, match.fighter1.id);
-                              }
-                            }}
-                          />
-                          <div className='border-t my-0.5' />
-                          <MatchRow
-                            fighter={match.fighter2}
-                            isWinner={match.winner === match.fighter2?.id}
-                            isFinal={isLast}
-                            placeholder={`Победитель боя ${match.number * 2}`}
-                            disabled={!canFight || isSaving}
-                            onClick={() => {
-                              if (match.fighter2 && onSelectWinner) {
-                                onSelectWinner(match.id, match.fighter2.id);
-                              }
-                            }}
-                          />
+                          {(match.fighter1 || placeholder1) && (
+                            <MatchRow
+                              fighter={match.fighter1}
+                              isWinner={match.winner === match.fighter1?.id}
+                              isFinal={isLast}
+                              placeholder={placeholder1 ?? '—'}
+                              disabled={!canFight || isSaving}
+                              onClick={() => {
+                                if (match.fighter1 && onSelectWinner) {
+                                  onSelectWinner(match.id, match.fighter1.id);
+                                }
+                              }}
+                            />
+                          )}
+
+                          {(match.fighter2 || placeholder2) && (
+                            <>
+                              <div className='border-t my-0.5' />
+                              <MatchRow
+                                fighter={match.fighter2}
+                                isWinner={match.winner === match.fighter2?.id}
+                                isFinal={isLast}
+                                placeholder={placeholder2 ?? '—'}
+                                disabled={!canFight || isSaving}
+                                onClick={() => {
+                                  if (match.fighter2 && onSelectWinner) {
+                                    onSelectWinner(match.id, match.fighter2.id);
+                                  }
+                                }}
+                              />
+                            </>
+                          )}
                         </div>
                       </div>
                     );

@@ -18,48 +18,32 @@ export default function MatchList({
   const [showCompleted, setShowCompleted] = useState(true);
   const [includeBronze, setIncludeBronze] = useState(true);
 
-  const [ageFilter, setAgeFilter] = useState('');
-  const [weightFilter, setWeightFilter] = useState('');
-  const [nameFilter, setNameFilter] = useState('');
+  const [search, setSearch] = useState('');
 
   const visibleMatches = useMemo(() => {
-    const age = ageFilter.trim().toLowerCase();
-    const weight = weightFilter.trim().toLowerCase();
-    const name = nameFilter.trim().toLowerCase();
+    const tokens = search.toLowerCase().split(/\s+/).filter(Boolean);
 
     return initialMatches.filter(match => {
       if (!showCompleted && match.winner != null) return false;
+      if (!tokens.length) return true;
 
-      if (
-        age &&
-        !(match.category?.age ?? '').toLowerCase().includes(age)
-      ) {
-        return false;
-      }
+      // Одна строка ищет по всем полям поединка сразу:
+      // возраст и вес категории, ФИО и клуб обоих участников.
+      const haystack = [
+        match.category?.age,
+        match.category?.weight,
+        match.fighter1?.name,
+        match.fighter2?.name,
+        match.fighter1?.club?.title,
+        match.fighter2?.club?.title,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
 
-      if (
-        weight &&
-        !(match.category?.weight ?? '').toLowerCase().includes(weight)
-      ) {
-        return false;
-      }
-
-      // ФИО хранится одной строкой, поэтому ищем по подстроке целиком.
-      if (name) {
-        return [match.fighter1?.name, match.fighter2?.name].some(
-          fullName => fullName?.toLowerCase().includes(name),
-        );
-      }
-
-      return true;
+      return tokens.every(token => haystack.includes(token));
     });
-  }, [
-    initialMatches,
-    showCompleted,
-    ageFilter,
-    weightFilter,
-    nameFilter,
-  ]);
+  }, [initialMatches, showCompleted, search]);
 
   const matchesByTatami = visibleMatches.reduce(
     (acc, match) => {
@@ -140,21 +124,11 @@ export default function MatchList({
         </label>
       </div>
 
-      <div className='grid grid-cols-2 md:grid-cols-3 gap-2 max-w-xl'>
+      <div className='max-w-xl'>
         <Input
-          placeholder='Возраст'
-          value={ageFilter}
-          onChange={e => setAgeFilter(e.target.value)}
-        />
-        <Input
-          placeholder='Вес'
-          value={weightFilter}
-          onChange={e => setWeightFilter(e.target.value)}
-        />
-        <Input
-          placeholder='ФИО'
-          value={nameFilter}
-          onChange={e => setNameFilter(e.target.value)}
+          placeholder='Поиск: возраст, вес, ФИО или клуб...'
+          value={search}
+          onChange={e => setSearch(e.target.value)}
         />
       </div>
 

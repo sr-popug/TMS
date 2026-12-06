@@ -1,6 +1,7 @@
 import 'dotenv/config';
-import { buildBracket } from '@/entities/grid/lib/bracket';
 import { prisma } from '@/shared/config';
+import { MMA_PRESET } from '@/shared/config/mmaPreset';
+import type { Club } from '@/shared/lib/prisma/client';
 
 /**
  * Повтор для идемпотентных операций: пулер Supabase (и перехватчики
@@ -21,6 +22,119 @@ async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
     }
   }
   throw lastError;
+}
+
+const TOURNAMENTS = [
+  {
+    name: 'Кубок Севера 2026',
+    description: 'Открытый турнир по ММА среди юношей и взрослых',
+    info: '<p>Взвешивание и мандатная комиссия в день начала. Правила IMMAF.</p>',
+    place: 'Мурманск, ДС «Авангард»',
+    startDate: new Date('2026-02-14T09:00:00'),
+    endDate: new Date('2026-02-16T18:00:00'),
+  },
+  {
+    name: 'Весенний чемпионат области 2026',
+    description: 'Отборочный этап на чемпионат России',
+    info: '<p>Обязательны страховка и медицинский допуск.</p>',
+    place: 'Санкт-Петербург, СК «Юбилейный»',
+    startDate: new Date('2026-05-23T10:00:00'),
+    endDate: new Date('2026-05-24T17:00:00'),
+  },
+  {
+    name: 'Осенний турнир памяти тренера 2026',
+    description: 'Традиционный турнир памяти заслуженного тренера',
+    info: '<p>Торжественная церемония открытия в 10:00.</p>',
+    place: 'Казань, Дворец единоборств «Ак Барс»',
+    startDate: new Date('2026-10-03T09:00:00'),
+    endDate: new Date('2026-10-05T19:00:00'),
+  },
+  {
+    name: 'Летняя спартакиада 2027',
+    description: 'Межрегиональный летний турнир',
+    info: '<p>Для всех уровней подготовки. Награждение по итогам дня.</p>',
+    place: 'Сочи, Спорткомплекс «Юг-Спорт»',
+    startDate: new Date('2027-06-12T09:00:00'),
+    endDate: new Date('2027-06-14T18:00:00'),
+  },
+  {
+    name: 'Финал сезона 2027',
+    description: 'Итоговый турнир сильнейших спортсменов',
+    info: '<p>Только спортсмены, прошедшие отбор по рейтингу.</p>',
+    place: 'Москва, ДС «Лужники»',
+    startDate: new Date('2027-12-11T11:00:00'),
+    endDate: new Date('2027-12-13T18:00:00'),
+  },
+];
+
+const CLUB_NAMES = [
+  'Альфа',
+  'Титан',
+  'Спарта',
+  'Вымпел',
+  'Легион',
+  'Самурай',
+];
+
+const FIRST_NAMES = [
+  'Александр',
+  'Дмитрий',
+  'Максим',
+  'Сергей',
+  'Андрей',
+  'Алексей',
+  'Илья',
+  'Кирилл',
+  'Артём',
+  'Егор',
+];
+
+const LAST_NAMES = [
+  'Иванов',
+  'Петров',
+  'Смирнов',
+  'Сергеев',
+  'Волков',
+  'Кузнецов',
+  'Попов',
+  'Васильев',
+  'Соколов',
+  'Новиков',
+];
+
+function randomInt(min: number, max: number): number {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
+function pick<T>(items: T[]): T {
+  return items[Math.floor(Math.random() * items.length)];
+}
+
+/** Средний возраст группы: "12-13" → 12, "18+" → 20. */
+function ageInYears(ageGroup: string): number {
+  if (ageGroup.endsWith('+')) return parseInt(ageGroup, 10) + 2;
+
+  const [min, max] = ageGroup.split('-').map(Number);
+  const low = Number.isFinite(min) ? min : 18;
+  const high = Number.isFinite(max) ? max : low;
+  return Math.round((low + high) / 2);
+}
+
+function randomBirthday(ageGroup: string, tournamentYear: number): Date {
+  const age = ageInYears(ageGroup);
+  return new Date(tournamentYear - age, randomInt(0, 11), randomInt(1, 28));
+}
+
+function randomWeight(weightLimit: string): number {
+  const limit = parseFloat(weightLimit);
+  if (Number.isNaN(limit)) return 60;
+
+  if (weightLimit.includes('+')) {
+    return parseFloat((limit + Math.random() * 8).toFixed(1));
+  }
+
+  const min = Math.max(limit - 8, 10);
+  return parseFloat((min + Math.random() * (limit - min)).toFixed(1));
 }
 
 async function main() {
@@ -48,225 +162,86 @@ async function main() {
 
   console.log('🧹 Старые данные успешно удалены.');
 
-  const clubNames = ['Альфа', 'Титан', 'Спарта', 'Вымпел', 'Легион', 'Самурай'];
-  const ageGroups = ['10-11', '12-13', '14-15', '16-17', '18+'];
-
-  const weightGroups = [40, 50, 60, 70, null];
-
-  const tournamentData = [
-    {
-      name: 'Зимний кубок Вызова 2026',
-      description: 'Ежегодный зимний турнир по карате',
-      info: 'Правила WKF. Полный контакт.',
-      place: 'Москва, ДС Лужники',
-      startDate: new Date('2026-01-15T09:00:00Z'),
-      endDate: new Date('2026-01-17T18:00:00Z'),
-    },
-    {
-      name: 'Чемпионат Области (Весна 2026)',
-      description: 'Отборочный этап на Чемпионат России',
-      info: 'Обязательное наличие страховки и допусков.',
-      place: 'Санкт-Петербург, Сибур Арена',
-      startDate: new Date('2026-03-22T10:00:00Z'),
-      endDate: new Date('2026-03-24T17:00:00Z'),
-    },
-    {
-      name: 'Летний Фестиваль Единоборств',
-      description: 'Межрегиональный дружеский турнир',
-      info: 'Для всех уровней подготовки.',
-      place: 'Сочи, Спортивный комплекс Юг-Спорт',
-      startDate: new Date('2026-06-10T09:00:00Z'),
-      endDate: new Date('2026-06-12T19:00:00Z'),
-    },
-    {
-      name: 'Осенний Прорыв 2026',
-      description: 'Главный осенний старт сезона',
-      info: 'Трансляция на Матч ТВ.',
-      place: 'Казань, Дворец Единоборств Ак Барс',
-      startDate: new Date('2026-09-18T08:00:00Z'),
-      endDate: new Date('2026-09-20T20:00:00Z'),
-    },
-    {
-      name: 'Финал Года / Grand Prix 2026',
-      description: 'Итоговый турнир сильнейших бойцов',
-      info: 'Только топ-8 рейтинга.',
-      place: 'Екатеринбург, Академия Единоборств РМК',
-      startDate: new Date('2026-12-05T11:00:00Z'),
-      endDate: new Date('2026-12-07T18:00:00Z'),
-    },
-  ];
-
-  for (const t of tournamentData) {
-    console.log(`\n📦 Создаем турнир: "${t.name}"`);
+  for (const template of TOURNAMENTS) {
+    console.log(`\n📦 Создаем турнир: "${template.name}"`);
 
     const tournament = await prisma.tournament.create({
       data: {
-        name: t.name,
-        description: t.description,
-        info: t.info,
-        place: t.place,
-        startDate: t.startDate,
-        endDate: t.endDate,
+        name: template.name,
+        description: template.description,
+        info: template.info,
+        place: template.place,
+        startDate: template.startDate,
+        endDate: template.endDate,
       },
     });
 
-    const createdClubs = [];
-    for (const clubName of clubNames) {
-      const club = await prisma.club.create({
-        data: {
-          title: `СК "${clubName}"`,
-          tournamentId: tournament.id,
-        },
-      });
-      createdClubs.push(club);
+    const clubs: Club[] = [];
+    for (const clubName of CLUB_NAMES) {
+      clubs.push(
+        await prisma.club.create({
+          data: {
+            title: `СК "${clubName}"`,
+            tournamentId: tournament.id,
+          },
+        }),
+      );
     }
 
     await prisma.timeRow.createMany({
       data: [
         {
           tournamentId: tournament.id,
-          date: t.startDate,
+          date: template.startDate,
           timeline: '09:00',
-          event: 'Взвешивание и мандатная комиссия (до 10:30)',
+          event: 'Взвешивание и мандатная комиссия',
         },
         {
           tournamentId: tournament.id,
-          date: t.startDate,
+          date: template.startDate,
           timeline: '11:00',
-          event: 'Предварительные поединки (до 18:00)',
+          event: 'Начало поединков',
         },
       ],
     });
 
-    // Создаем категории. Преобразуем веса в строковый формат для хранения, если поле в схеме строковое
-    // (например: "40", "50", "70+")
-    const createdCategories = [];
-    for (const age of ageGroups) {
-      for (const wGroup of weightGroups) {
-        const weightString = wGroup ? String(wGroup) : '70+';
-        const cat = await prisma.category.create({
+    let fightersTotal = 0;
+
+    for (const group of MMA_PRESET) {
+      for (const weightLimit of group.weights) {
+        const category = await prisma.category.create({
           data: {
             tournamentId: tournament.id,
-            age,
-            weight: weightString,
+            age: group.age,
+            weight: weightLimit,
           },
         });
-        createdCategories.push({
-          id: cat.id,
-          age,
-          maxWeight: wGroup,
+
+        // От 1 до 8 бойцов в каждой категории.
+        const fightersCount = randomInt(1, 8);
+        fightersTotal += fightersCount;
+
+        await prisma.fighter.createMany({
+          data: Array.from({ length: fightersCount }, (_, index) => ({
+            name: `${pick(LAST_NAMES)} ${pick(FIRST_NAMES)}`,
+            birthday: randomBirthday(group.age, template.startDate.getFullYear()),
+            weight: randomWeight(weightLimit),
+            order: index + 1,
+            tournamentId: tournament.id,
+            categoryId: category.id,
+            clubId: pick(clubs).id,
+          })),
         });
       }
     }
 
     console.log(
-      `🔹 Генерируем участников с плотным распределением (по 9 человек на категорию)...`,
+      `   ✅ ${MMA_PRESET.reduce((sum, group) => sum + group.weights.length, 0)} категорий, ${fightersTotal} бойцов`,
     );
-
-    // Чтобы в категориях было по 9 человек, мы не берем случайную категорию для каждого бойца.
-    // Вместо этого мы выберем 4 случайные категории на турнир и заполним их "до краев".
-    const targetCategories: {
-      id: string;
-      age: string;
-      maxWeight: number | null;
-    }[] = [];
-    while (targetCategories.length < 4) {
-      const randCat =
-        createdCategories[Math.floor(Math.random() * createdCategories.length)];
-      if (!targetCategories.some(c => c.id === randCat.id)) {
-        targetCategories.push(randCat);
-      }
-    }
-
-    const firstName = [
-      'Александр',
-      'Дмитрий',
-      'Максим',
-      'Сергей',
-      'Андрей',
-      'Алексей',
-      'Илья',
-      'Кирилл',
-      'Артем',
-      'Егор',
-    ];
-    const lastName = [
-      'Иванов',
-      'Петров',
-      'Смирнов',
-      'Сергеев',
-      'Волков',
-      'Кузнецов',
-      'Попов',
-      'Васильев',
-      'Соколов',
-      'Новиков',
-    ];
-
-    let fighterGlobalOrder = 1;
-
-    // Итерируемся по выбранным категориям и создаем ровно по 9 бойцов в каждой
-    for (const cat of targetCategories) {
-      for (let f = 1; f <= 9; f++) {
-        const randomClub =
-          createdClubs[Math.floor(Math.random() * createdClubs.length)];
-        const fullName = `${lastName[Math.floor(Math.random() * lastName.length)]} ${firstName[Math.floor(Math.random() * firstName.length)]} #${fighterGlobalOrder}`;
-
-        // Генерируем вес, который строго подходит под выбранную категорию
-        let exactWeight = 0;
-        if (cat.maxWeight === null) {
-          exactWeight = 71 + Math.random() * 15; // Для категории "70+" вес 71-86 кг
-        } else {
-          const minLimit = cat.maxWeight - 10;
-          exactWeight = minLimit + Math.random() * 9.5; // Гарантированно попадает в диапазон (например, 30.5 - 39.5 для "до 40")
-        }
-
-        await prisma.fighter.create({
-          data: {
-            name: fullName,
-            birthday: new Date(2010 + Math.floor(Math.random() * 6), 0, 1),
-            weight: parseFloat(exactWeight.toFixed(1)), // Красивое округление веса (например, 43.4)
-            order: fighterGlobalOrder,
-            tournamentId: tournament.id,
-            categoryId: cat.id,
-            clubId: randomClub.id,
-          },
-        });
-
-        fighterGlobalOrder++;
-      }
-
-      // 6. Генерируем корректную олимпийскую сетку для этой категории
-      const fightersInCat = await prisma.fighter.findMany({
-        where: { categoryId: cat.id },
-      });
-
-      const { matches, order } = buildBracket(fightersInCat.map(f => f.id));
-
-      // Порядок внутри категории тот же, что в сетке
-      await Promise.all(
-        order.map((fighterId, index) =>
-          prisma.fighter.update({
-            where: { id: fighterId },
-            data: { order: index },
-          }),
-        ),
-      );
-
-      if (matches.length) {
-        await prisma.match.createMany({
-          data: matches.map(match => ({
-            tournamentId: tournament.id,
-            categoryId: cat.id,
-            ...match,
-          })),
-        });
-      }
-    }
   }
 
   console.log(
-    '\n✨ Наполнение базы данных успешно завершено! Созданы заполненные категории (по 9 человек) и корректные олимпийские сетки.',
+    '\n✨ Готово: 5 турниров (3 прошедших и 2 будущих в 2027), категории MMA, 1–8 бойцов в каждой. Сетки и поединки не создавались.',
   );
 }
 

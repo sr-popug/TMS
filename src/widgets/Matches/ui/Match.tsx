@@ -7,8 +7,14 @@ interface Props {
   initialMatches: MatchWithRelations[];
   tournamentId: string;
   match: MatchWithRelations;
+  displayNumber?: number;
 }
-export default function Match({ tournamentId, initialMatches, match }: Props) {
+export default function Match({
+  tournamentId,
+  initialMatches,
+  match,
+  displayNumber,
+}: Props) {
   const [isWinnerPending, startWinnerTransition] = useTransition();
   const [localWinner, setLocalWinner] = useState<number | null>(match.winner);
   const router = useRouter();
@@ -95,7 +101,7 @@ export default function Match({ tournamentId, initialMatches, match }: Props) {
     >
       <div className='flex justify-between items-center text-sm font-semibold text-muted-foreground mb-2'>
         <span className='bg-zinc-100 dark:bg-zinc-800 text-foreground px-1.5 py-0.5 rounded font-bold '>
-          Бой №{match.slotNumber}
+          Бой №{displayNumber ?? match.slotNumber}
         </span>
         <span className='bg-primary/10 text-primary px-1.5 py-0.5 rounded font-medium'>
           {getRoundLabel()}
