@@ -29,6 +29,15 @@ export default function CategoryElement({
     );
   };
 
+  const updateGender = (
+    categoryId: string,
+    gender: AgeCategory['gender'],
+  ) => {
+    setCategories(prev =>
+      prev.map(cat => (cat.id === categoryId ? { ...cat, gender } : cat)),
+    );
+  };
+
   const addWeightCategory = (categoryId: string) => {
     setCategories(prev =>
       prev.map(cat =>
@@ -96,6 +105,23 @@ export default function CategoryElement({
           placeholder='Возраст (например: 18-25)'
           className='max-w-60'
         />
+        <select
+          aria-label='Пол категории'
+          value={category.gender ?? ''}
+          onChange={event =>
+            updateGender(
+              category.id,
+              event.target.value === ''
+                ? null
+                : (event.target.value as 'male' | 'female'),
+            )
+          }
+          className='h-9 rounded-md border bg-background px-2 text-sm'
+        >
+          <option value=''>Все</option>
+          <option value='male'>М</option>
+          <option value='female'>Ж</option>
+        </select>
         <Button
           type='button'
           variant='destructive'

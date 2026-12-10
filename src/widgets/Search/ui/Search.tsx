@@ -8,7 +8,7 @@ import SearchResults from './SearchResults';
 
 export default function Search() {
   return (
-    <div>
+    <div className='w-full max-w-xs sm:max-w-sm'>
       <InputGroup>
         <InputGroupInput
           id='inline-start-input'

@@ -1,7 +1,14 @@
-import { TournamentList } from '@/widgets/TournamentList';
+import { TournamentFilters, TournamentList } from '@/widgets/TournamentList';
 import Link from 'next/link';
 
-export default function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; sport?: string }>;
+}) {
+  const { q = '', sport = 'all' } = await searchParams;
+  const filters = { q, sport };
+
   return (
     <section>
       <Link
@@ -10,8 +17,21 @@ export default function Home() {
       >
         Создать турнир
       </Link>
-      <TournamentList isAdmin type='next' header='Ближайшие турниры' />
-      <TournamentList isAdmin type='prev' header='Прошедшие турниры' />
+
+      <TournamentFilters initialQuery={q} initialSport={sport} />
+
+      <TournamentList
+        isAdmin
+        type='next'
+        header='Ближайшие турниры'
+        filters={filters}
+      />
+      <TournamentList
+        isAdmin
+        type='prev'
+        header='Прошедшие турниры'
+        filters={filters}
+      />
     </section>
   );
 }

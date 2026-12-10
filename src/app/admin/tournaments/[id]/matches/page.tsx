@@ -1,4 +1,5 @@
 // Проверь путь к своей призме
+import { getDisciplines } from '@/entities/discipline';
 import { prisma } from '@/shared/config';
 import { MatchList } from '@/widgets/Matches';
 
@@ -10,6 +11,7 @@ export default async function MatchesPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const disciplines = await getDisciplines(id);
 
   // 🎯 Вытягиваем все матчи этого турнира со ВСЕМИ связями, которые требует FighterWithRelations
   const matches = await prisma.match.findMany({
@@ -38,7 +40,11 @@ export default async function MatchesPage({
   return (
     <article>
       <h2 className='font-bold text-xl mb-2 '>Поединки</h2>
-      <MatchList tournamentId={id} initialMatches={matches} />
+      <MatchList
+        tournamentId={id}
+        initialMatches={matches}
+        disciplines={disciplines}
+      />
     </article>
   );
 }

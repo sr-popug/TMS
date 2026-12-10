@@ -1,23 +1,41 @@
 'use client';
+
 import { changeCategories, getCategories } from '@/entities/category';
-import { MMA_PRESET } from '@/shared/config/mmaPreset';
-import type { Category } from '@/shared/lib/prisma/client';
+import {
+  addDiscipline,
+  deleteDiscipline,
+  getDisciplines,
+} from '@/entities/discipline';
+import { getSport, SPORTS } from '@/shared/config/sports';
+import type { Category, Discipline } from '@/shared/lib/prisma/client';
 import { useLoadingStore } from '@/shared/model';
 import { MiniLoader } from '@/shared/ui';
 import { Button } from '@/shared/ui/button';
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/select';
-import { Plus } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import {
+  Dispatch,
+  SetStateAction,
+  useEffect,
+  useState,
+} from 'react';
 import { toast } from 'sonner';
+import {
+  emptyAgeCategory,
+  groupByAge,
+  isEmptyAgeCategory,
+  isPartialAgeCategory,
+  NONE_DISCIPLINE,
+  presetToAgeCategories,
+} from '../lib/categories';
 import { AgeCategory } from '../types';
-import CategoryElement from './CategoryElement';
+import CategoryGroup from './CategoryGroup';
+import DisciplineManager from './DisciplineManager';
 
 export default function AdminCategories({
   tournamentId,
@@ -26,48 +44,50 @@ export default function AdminCategories({
 }) {
   const { hideLoading, showLoading } = useLoadingStore();
   const [isLoading, setIsLoading] = useState(true);
-  const [preset, setPreset] = useState<string>('custom');
-  const [categories, setCategories] = useState<AgeCategory[]>([
-    {
-      id: crypto.randomUUID(),
-      age: '',
-      weights: [{ id: crypto.randomUUID(), weight: '' }],
-    },
-  ]);
+  const [disciplines, setDisciplines] = useState<Discipline[]>([]);
+  const [groups, setGroups] = useState<Record<string, AgeCategory[]>>({});
+  const [preset, setPreset] = useState('custom');
 
   useEffect(() => {
     let ignore = false;
 
-    getCategories(tournamentId)
-      .then(data => {
+    Promise.all([getDisciplines(tournamentId), getCategories(tournamentId)])
+      .then(([disciplineList, categoryList]) => {
         if (ignore) return;
 
-        if (!data.length) {
-          setIsLoading(false);
-          return;
+        setDisciplines(disciplineList);
+
+        const raw: Record<string, Category[]> = {
+          [NONE_DISCIPLINE]: [],
+        };
+        for (const discipline of disciplineList) raw[discipline.id] = [];
+
+        for (const category of categoryList) {
+          const key = category.disciplineId ?? NONE_DISCIPLINE;
+          (raw[key] ??= []).push(category);
         }
 
-        const grouped = data.reduce<Record<string, Category[]>>((acc, item) => {
-          if (!acc[item.age]) acc[item.age] = [];
-          acc[item.age].push(item);
-          return acc;
-        }, {});
+        const next: Record<string, AgeCategory[]> = {};
+        for (const key of Object.keys(raw)) {
+          next[key] = raw[key].length ? groupByAge(raw[key]) : [];
+        }
 
-        const newCategories: AgeCategory[] = Object.entries(grouped).map(
-          ([age, items]) => ({
-            id: crypto.randomUUID(),
-            age,
-            weights: items.map(item => ({
-              id: item.id,
-              weight: item.weight,
-            })),
-          }),
-        );
+        if (!disciplineList.length) {
+          next[NONE_DISCIPLINE] = next[NONE_DISCIPLINE].length
+            ? next[NONE_DISCIPLINE]
+            : [emptyAgeCategory()];
+        }
 
-        setCategories(newCategories);
-        setIsLoading(false);
+        setGroups(next);
       })
-      .catch(() => {
+      .catch(error => {
+        if (!ignore) {
+          toast.error(
+            error instanceof Error ? error.message : 'Ошибка загрузки',
+          );
+        }
+      })
+      .finally(() => {
         if (!ignore) setIsLoading(false);
       });
 
@@ -76,75 +96,135 @@ export default function AdminCategories({
     };
   }, [tournamentId]);
 
-  const applyPreset = (key: string) => {
-    if (key === 'custom') return;
-
-    const presetData = MMA_PRESET;
-    const newCategories: AgeCategory[] = presetData.map(group => ({
-      id: crypto.randomUUID(),
-      age: group.age,
-      weights: group.weights.map(w => ({
-        id: crypto.randomUUID(),
-        weight: w,
-      })),
-    }));
-
-    setCategories(newCategories);
-    setPreset(key);
-    toast.success('Пресет применён');
+  const setGroup = (key: string, updater: SetStateAction<AgeCategory[]>) => {
+    setGroups(prev => {
+      const current = prev[key] ?? [];
+      const next =
+        typeof updater === 'function' ? updater(current) : updater;
+      return { ...prev, [key]: next };
+    });
   };
 
-  const addAgeCategory = () => {
-    setCategories(prev => [
-      ...prev,
-      {
-        id: crypto.randomUUID(),
-        age: '',
-        weights: [{ id: crypto.randomUUID(), weight: '' }],
-      },
-    ]);
-    setPreset('custom');
+  const makeGroupSetter =
+    (key: string): Dispatch<SetStateAction<AgeCategory[]>> =>
+    updater =>
+      setGroup(key, updater);
+
+  const applySportPreset = async (value: string) => {
+    setPreset(value);
+    if (value === 'custom') return;
+
+    const sport = getSport(value);
+    if (!sport) return;
+
+    try {
+      const nextDisciplines = [...disciplines];
+      const nextGroups = { ...groups };
+
+      for (const presetItem of sport.presets) {
+        if (presetItem.disciplineName) {
+          const disciplineName = presetItem.disciplineName;
+
+          let discipline = nextDisciplines.find(
+            item => item.name === disciplineName,
+          );
+
+          if (!discipline) {
+            discipline = await addDiscipline(disciplineName, tournamentId);
+            nextDisciplines.push(discipline);
+          }
+
+          nextGroups[discipline.id] = presetToAgeCategories(presetItem);
+        } else {
+          nextGroups[NONE_DISCIPLINE] = presetToAgeCategories(presetItem);
+        }
+      }
+
+      setDisciplines(
+        nextDisciplines.sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setGroups(nextGroups);
+      toast.success(`Пресет «${sport.name}» применён`);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Не удалось применить',
+      );
+    }
+  };
+
+  const handleAddDiscipline = async (name: string) => {
+    try {
+      const discipline = await addDiscipline(name, tournamentId);
+      setDisciplines(prev =>
+        [...prev, discipline].sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setGroups(prev => ({
+        ...prev,
+        [discipline.id]: [emptyAgeCategory()],
+      }));
+      toast.success('Дисциплина добавлена');
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Не удалось добавить',
+      );
+    }
+  };
+
+  const handleDeleteDiscipline = async (id: string) => {
+    try {
+      await deleteDiscipline(id);
+      setDisciplines(prev => prev.filter(item => item.id !== id));
+      setGroups(prev => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      toast.success('Дисциплина удалена');
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : 'Не удалось удалить',
+      );
+    }
   };
 
   const handleSubmit = () => {
-    showLoading();
-    const isValid = categories.every(
-      cat => cat.age.trim() && cat.weights.every(w => w.weight.trim()),
-    );
+    const entries = Object.entries(groups);
 
-    if (!isValid) {
-      hideLoading();
+    const hasInvalid = entries.some(([, ages]) =>
+      ages.some(isPartialAgeCategory),
+    );
+    if (hasInvalid) {
       toast.error('Заполните все поля');
       return;
     }
 
-    const resultCategories: {
-      id?: string;
-      age: string;
-      weight: string;
-      tournamentId: string;
-    }[] = [];
-    categories.forEach(el => {
-      el.weights.forEach(weight => {
-        resultCategories.push({
-          // Существующие id позволяют обновить категорию на месте,
-          // не удаляя её сетку и результаты матчей.
-          id: weight.id,
-          age: el.age || '',
-          weight: weight.weight || '',
-          tournamentId: tournamentId || '',
-        });
-      });
-    });
+    showLoading();
+
+    const resultCategories = entries.flatMap(([key, ages]) =>
+      ages
+        .filter(category => !isEmptyAgeCategory(category))
+        .flatMap(category =>
+          category.weights.map(weight => ({
+            id: weight.id,
+            age: category.age,
+            weight: weight.weight,
+            gender: category.gender,
+            tournamentId,
+            disciplineId: key === NONE_DISCIPLINE ? null : key,
+          })),
+        ),
+    );
 
     changeCategories(resultCategories)
       .then(() => {
         hideLoading();
         toast.success('Категории сохранены');
       })
-      .catch(err => {
+      .catch(error => {
         hideLoading();
-        toast.error(err.message);
+        toast.error(
+          error instanceof Error ? error.message : 'Не удалось сохранить',
+        );
       });
   };
 
@@ -152,40 +232,59 @@ export default function AdminCategories({
     return <MiniLoader />;
   }
 
+  const hasDisciplines = disciplines.length > 0;
+  const noneGroup = groups[NONE_DISCIPLINE] ?? [];
+  const showNoneGroup =
+    !hasDisciplines ||
+    noneGroup.some(category => !isEmptyAgeCategory(category));
+
   return (
-    <div className='space-y-3'>
+    <div className='space-y-4'>
       <div className='flex items-center gap-2'>
         <span className='text-sm text-muted-foreground'>Пресет:</span>
-        <Select value={preset} onValueChange={applyPreset}>
-          <SelectTrigger className='w-40'>
+        <Select value={preset} onValueChange={applySportPreset}>
+          <SelectTrigger className='w-52'>
             <SelectValue placeholder='Пресет' />
           </SelectTrigger>
           <SelectContent>
-            <SelectGroup>
-              <SelectItem value='custom'>Свой</SelectItem>
-              <SelectItem value='mma'>ММА</SelectItem>
-            </SelectGroup>
+            <SelectItem value='custom'>Свой</SelectItem>
+            {SPORTS.map(sport => (
+              <SelectItem key={sport.id} value={sport.id}>
+                {sport.name}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>
 
-      {categories.map(category => (
-        <CategoryElement
-          setCategories={setCategories}
-          categories={categories}
-          category={category}
-          key={category.id}
+      <DisciplineManager
+        disciplines={disciplines}
+        onAdd={handleAddDiscipline}
+        onDelete={handleDeleteDiscipline}
+      />
+
+      {showNoneGroup && (
+        <CategoryGroup
+          title={hasDisciplines ? 'Без дисциплины' : 'Категории'}
+          hint={
+            hasDisciplines
+              ? 'Категории, не привязанные к дисциплине.'
+              : undefined
+          }
+          categories={noneGroup}
+          setCategories={makeGroupSetter(NONE_DISCIPLINE)}
+        />
+      )}
+
+      {disciplines.map(discipline => (
+        <CategoryGroup
+          key={discipline.id}
+          title={discipline.name}
+          hint='Свои возрастные и весовые категории этой дисциплины.'
+          categories={groups[discipline.id] ?? []}
+          setCategories={makeGroupSetter(discipline.id)}
         />
       ))}
-
-      <Button
-        type='button'
-        variant='outline'
-        onClick={addAgeCategory}
-        className='w-full'
-      >
-        <Plus className='h-4 w-4 mr-2' /> Добавить возрастную категорию
-      </Button>
 
       <Button type='button' onClick={handleSubmit} className='w-full'>
         Сохранить категории

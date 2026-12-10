@@ -1,3 +1,4 @@
+import TournamentFilters from './ui/TournamentFilters';
 import TournamentList from './ui/TournamentList';
 
-export { TournamentList };
+export { TournamentFilters, TournamentList };

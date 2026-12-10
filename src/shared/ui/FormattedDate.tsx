@@ -8,6 +8,13 @@ export default function FormattedDate({
 }) {
   const { startDate, endDate } = tournament;
 
+  // Однодневный турнир: не показываем диапазон "3 - 3 декабря".
+  const isSameDay =
+    !!endDate && startDate.toDateString() === endDate.toDateString();
+  if (isSameDay) {
+    return <span className='text-nowrap'>{getDate(startDate)}</span>;
+  }
+
   const isSameMonth =
     !!endDate &&
     startDate.getMonth() === endDate.getMonth() &&

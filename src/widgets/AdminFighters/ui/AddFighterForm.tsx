@@ -1,7 +1,14 @@
 'use client';
-import { addClub } from '@/entities/club';
+import { findCategory } from '@/entities/category/lib/findCategory';
 import { addFighter } from '@/entities/fighter';
-import type { Category, Club } from '@/shared/lib/prisma/client';
+import {
+  getActualAge,
+  getAgeGroup,
+  getAgeValue,
+} from '@/entities/fighter/lib/age';
+import { detectGenderBySurname } from '@/entities/fighter/lib/detectGender';
+import type { AgeMode } from '@/shared/config/sports';
+import type { Category, Club, Discipline } from '@/shared/lib/prisma/client';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import {
@@ -20,8 +27,10 @@ interface Props {
   tournamentId: string;
   clubs: Club[];
   categories: (Category & { label: string })[];
+  disciplines: Discipline[];
+  ageMode: AgeMode;
+  tournamentDate: Date;
   onSuccess: () => void;
-  onClubCreated: (club: Club) => void;
 }
 
 type FormValues = {
@@ -36,15 +45,20 @@ export default function AddFighterForm({
   tournamentId,
   clubs,
   categories,
+  disciplines,
+  ageMode,
+  tournamentDate,
   onSuccess,
-  onClubCreated,
 }: Props) {
   const [adding, setAdding] = useState(false);
-  const [suggestions, setSuggestions] = useState<Club[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-
+  // Дисциплины, которые боец НЕ выбирает. По умолчанию выбраны все.
+  const [excludedDisciplines, setExcludedDisciplines] = useState<Set<string>>(
+    new Set(),
+  );
+  const [gender, setGender] = useState<'male' | 'female' | ''>('');
+  // Если пол выбрали руками, автоопределение по фамилии его не перезаписывает.
+  const [genderTouched, setGenderTouched] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
-  const clubRef = useRef<HTMLInputElement>(null);
   const birthdayRef = useRef<HTMLInputElement>(null);
   const weightRef = useRef<HTMLInputElement>(null);
 
@@ -69,39 +83,54 @@ export default function AddFighterForm({
 
   const age = watch('age');
   const weight = watch('weight');
-  const club = watch('club');
 
-  const matchedCategory = (() => {
-    if (!age || !weight) return null;
-    const w = parseFloat(weight);
-    if (isNaN(w)) return null;
+  const numericWeight = parseFloat(weight);
+  const hasValidWeight =
+    weight.trim() !== '' && !isNaN(numericWeight) && numericWeight > 0;
 
-    const catsInAge = categories
-      .filter(c => c.age === age)
-      .sort((a, b) => parseFloat(a.weight) - parseFloat(b.weight));
+  const selectedDisciplines = disciplines.filter(
+    discipline => !excludedDisciplines.has(discipline.id),
+  );
 
-    const absoluteCat = catsInAge.find(c => c.weight.indexOf('+') >= 0);
-    if (absoluteCat?.weight && parseFloat(absoluteCat?.weight || '0') < w) {
-      return absoluteCat;
+  // По одной цели на дисциплину (или одна общая, если дисциплин нет).
+  const targets = (() => {
+    if (!age || !hasValidWeight) return [];
+
+    const genderValue = gender || null;
+
+    if (!disciplines.length) {
+      const category = findCategory(
+        categories,
+        age,
+        numericWeight,
+        genderValue,
+      );
+      return category ? [{ key: 'none', title: null, category }] : [];
     }
 
-    return catsInAge.find(c => w <= parseFloat(c.weight)) || null;
+    return selectedDisciplines.map(discipline => ({
+      key: discipline.id,
+      title: discipline.name,
+      category: findCategory(
+        categories.filter(c => c.disciplineId === discipline.id),
+        age,
+        numericWeight,
+        genderValue,
+      ),
+    }));
   })();
 
-  const focusField = (field: keyof FormValues) => {
+  type FocusField = 'name' | 'birthday' | 'weight';
+
+  const focusField = (field: FocusField) => {
     const refs = {
       name: nameRef,
-      club: clubRef,
       birthday: birthdayRef,
       weight: weightRef,
-      age: { current: null },
     };
 
     setTimeout(() => {
-      const targetRef = refs[field];
-      if (targetRef && 'current' in targetRef && targetRef.current) {
-        (targetRef.current as HTMLInputElement).focus();
-      }
+      refs[field]?.current?.focus();
     }, 0);
   };
 
@@ -153,27 +182,6 @@ export default function AddFighterForm({
     return date;
   };
 
-  const calculateAge = (birthday: Date): number => {
-    const today = new Date();
-    let age = today.getFullYear() - birthday.getFullYear();
-    const m = today.getMonth() - birthday.getMonth();
-    if (m < 0 || (m === 0 && today.getDate() < birthday.getDate())) age--;
-    return age;
-  };
-
-  const getAgeGroup = (age: number, availableGroups: string[]): string => {
-    const exact = availableGroups.find(
-      g => g.endsWith('+') && age >= parseInt(g),
-    );
-    if (exact) return exact;
-
-    const range = availableGroups.find(g => {
-      const [min, max] = g.split('-').map(Number);
-      return age >= min && age <= max;
-    });
-    return range || '';
-  };
-
   const handleBirthdayChange = (
     value: string,
     onChangeField: (v: string) => void,
@@ -183,44 +191,27 @@ export default function AddFighterForm({
 
     const parsed = parseBirthday(formatted);
     if (parsed) {
-      const calculatedAge = calculateAge(parsed);
-      const group = getAgeGroup(calculatedAge, ageOptions);
+      // В ММА и панкратионе возраст считается по году рождения,
+      // но в открытую группу (18+) не пускаем до фактического возраста.
+      const { age, actualAge } = getAgeValue(
+        parsed,
+        ageMode,
+        tournamentDate,
+      );
+      const group = getAgeGroup(age, ageOptions, actualAge);
       if (group) {
         setValue('age', group, { shouldValidate: true });
       }
     }
   };
 
-  const handleClubChange = (
-    value: string,
-    onChangeField: (v: string) => void,
-  ) => {
-    onChangeField(value);
-
-    if (value.length > 0) {
-      const filtered = clubs.filter(c =>
-        c.title.toLowerCase().includes(value.toLowerCase()),
-      );
-      setSuggestions(filtered);
-      setShowSuggestions(true);
-    } else {
-      setSuggestions([]);
-      setShowSuggestions(false);
-    }
-  };
-
   const onKeyDown = (
     e: KeyboardEvent<HTMLInputElement | HTMLSelectElement>,
-    field: keyof FormValues,
+    field: FocusField,
   ) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      const fields: (keyof FormValues)[] = [
-        'name',
-        'club',
-        'birthday',
-        'weight',
-      ];
+      const fields: FocusField[] = ['name', 'birthday', 'weight'];
       const idx = fields.indexOf(field);
       if (idx < fields.length - 1) {
         focusField(fields[idx + 1]);
@@ -230,46 +221,72 @@ export default function AddFighterForm({
     }
   };
 
-  const getOrCreateClub = async (title: string): Promise<number> => {
-    const existing = clubs.find(
-      c => c.title.toLowerCase() === title.toLowerCase(),
-    );
-    if (existing) return existing.id;
-    const created = await addClub({ title, tournamentId });
-    onClubCreated({ id: created.id, title, tournamentId: tournamentId });
-    return created.id;
-  };
-
   const onSubmit = async (data: FormValues) => {
     if (!data.name.trim()) return toast.error('Введите имя бойца');
-    if (!data.club.trim()) return toast.error('Введите клуб');
+    if (!data.club) return toast.error('Выберите команду');
     if (!data.age) return toast.error('Выберите возрастную группу');
+    if (!gender && categories.some(category => category.gender))
+      return toast.error('Выберите пол');
 
     const parsedWeight = Number(data.weight);
     if (!data.weight.trim() || isNaN(parsedWeight) || parsedWeight <= 0)
       return toast.error('Введите корректный вес');
-    if (!matchedCategory) return toast.error('Нет подходящей категории');
+
+    if (disciplines.length && !selectedDisciplines.length)
+      return toast.error('Выберите хотя бы одну дисциплину');
+
+    if (!targets.length) return toast.error('Нет подходящей категории');
+
+    const missing = targets.filter(target => !target.category);
+    if (missing.length) {
+      return toast.error(
+        `Нет подходящей категории: ${missing
+          .map(target => target.title ?? 'общая')
+          .join(', ')}`,
+      );
+    }
 
     const parsedBirthday = parseBirthday(data.birthday);
     if (!parsedBirthday) return toast.error('Введите корректную дату рождения');
 
+    // В видах спорта с возрастом по году рождения нельзя попасть в открытую
+    // группу (18+), фактически не достигнув её: только 18-20 / 18-19.
+    if (ageMode === 'birth-year' && data.age.endsWith('+')) {
+      const minAge = parseInt(data.age, 10);
+      const actualAge = getActualAge(parsedBirthday, tournamentDate);
+
+      if (!Number.isNaN(minAge) && actualAge < minAge) {
+        return toast.error(`Бойцу ещё нет ${minAge} лет`, {
+          description:
+            'Выберите младшую возрастную группу (например, 18-20 или 18-19).',
+        });
+      }
+    }
+
     setAdding(true);
     try {
-      const clubId = await getOrCreateClub(data.club.trim());
-      await addFighter({
-        name: data.name.trim(),
-        clubId,
-        weight: parsedWeight,
-        categoryId: matchedCategory.id,
-        tournamentId,
-        order: 0,
-        birthday: parsedBirthday,
-      });
+      const clubId = Number(data.club);
+
+      // Регистрируем бойца в каждой выбранной дисциплине
+      for (const target of targets) {
+        if (!target.category) continue;
+        await addFighter({
+          name: data.name.trim(),
+          clubId,
+          weight: parsedWeight,
+          categoryId: target.category.id,
+          tournamentId,
+          order: 0,
+          birthday: parsedBirthday,
+          gender: gender || null,
+        });
+      }
 
       toast.success(`${data.name} добавлен`);
       reset();
-      setSuggestions([]);
-      setShowSuggestions(false);
+      setExcludedDisciplines(new Set());
+      setGender('');
+      setGenderTouched(false);
       onSuccess();
       focusField('name');
     } catch (err: unknown) {
@@ -289,6 +306,36 @@ export default function AddFighterForm({
       <h3 className='font-medium text-sm text-muted-foreground'>
         Быстрое добавление бойца
       </h3>
+
+      {disciplines.length > 0 && (
+        <div className='flex flex-wrap items-center gap-x-4 gap-y-2'>
+          <span className='text-xs font-medium text-muted-foreground'>
+            Дисциплины бойца:
+          </span>
+          {disciplines.map(discipline => (
+            <label
+              key={discipline.id}
+              className='flex items-center gap-1.5 text-sm select-none'
+            >
+              <input
+                type='checkbox'
+                className='h-4 w-4'
+                checked={!excludedDisciplines.has(discipline.id)}
+                disabled={adding}
+                onChange={event =>
+                  setExcludedDisciplines(prev => {
+                    const next = new Set(prev);
+                    if (event.target.checked) next.delete(discipline.id);
+                    else next.add(discipline.id);
+                    return next;
+                  })
+                }
+              />
+              {discipline.name}
+            </label>
+          ))}
+        </div>
+      )}
       <div className='flex gap-3 flex-wrap items-end'>
         <div className='flex flex-col gap-1'>
           <label className='text-xs font-medium text-muted-foreground'>
@@ -304,6 +351,12 @@ export default function AddFighterForm({
                 ref={nameRef}
                 placeholder='ФИО'
                 onKeyDown={e => onKeyDown(e, 'name')}
+                onChange={event => {
+                  field.onChange(event);
+                  if (!genderTouched) {
+                    setGender(detectGenderBySurname(event.target.value) ?? '');
+                  }
+                }}
                 className='w-56'
                 disabled={adding}
               />
@@ -311,67 +364,38 @@ export default function AddFighterForm({
           />
         </div>
 
-        <div className='flex flex-col gap-1 relative'>
+        <div className='flex flex-col gap-1'>
           <label className='text-xs font-medium text-muted-foreground'>
-            Клуб
+            Команда
           </label>
           <Controller
             name='club'
             control={control}
-            rules={{ required: 'Введите клуб' }}
+            rules={{ required: 'Выберите команду' }}
             render={({ field }) => (
-              <>
-                <Input
-                  {...field}
-                  ref={clubRef}
-                  placeholder='Клуб'
-                  onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                    // 1. Обновляем состояние в react-hook-form
-                    field.onChange(e.target.value);
-                    // 2. Запускаем твой крутой поиск подсказок
-                    handleClubChange(e.target.value, () => {});
-                  }}
-                  onKeyDown={e => onKeyDown(e, 'club')}
-                  onFocus={() => field.value && setShowSuggestions(true)}
-                  onBlur={() =>
-                    setTimeout(() => setShowSuggestions(false), 200)
-                  }
-                  className='w-36'
-                  disabled={adding}
-                  autoComplete='off'
-                />
-
-                {showSuggestions && suggestions.length > 0 && (
-                  <div className='absolute top-full left-0 right-0 z-20 bg-popover border rounded-md shadow-md max-h-32 overflow-y-auto mt-1'>
-                    {suggestions.map(c => (
-                      <button
-                        key={c.id}
-                        type='button'
-                        className='w-full text-left px-3 py-1.5 text-sm hover:bg-muted text-popover-foreground'
-                        onMouseDown={() => {
-                          // При клике на подсказку жестко прописываем значение в форму
-                          setValue('club', c.title, { shouldValidate: true });
-                          setSuggestions([]);
-                          setShowSuggestions(false);
-                        }}
-                      >
-                        {c.title}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {showSuggestions && suggestions.length === 0 && club.trim() && (
-                  <div className='absolute top-full left-0 right-0 z-20 bg-popover border rounded-md shadow-md mt-1 p-2 text-xs text-muted-foreground'>
-                    Будет создан новый:{' '}
-                    <span className='font-semibold text-foreground'>
-                      {club}
-                    </span>
-                  </div>
-                )}
-              </>
+              <Select
+                value={field.value}
+                onValueChange={field.onChange}
+                disabled={adding}
+              >
+                <SelectTrigger className='h-9 w-48 text-foreground bg-background'>
+                  <SelectValue placeholder='Команда' />
+                </SelectTrigger>
+                <SelectContent>
+                  {clubs.map(clubItem => (
+                    <SelectItem key={clubItem.id} value={String(clubItem.id)}>
+                      {clubItem.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             )}
           />
+          {clubs.length === 0 && (
+            <p className='text-xs text-muted-foreground'>
+              Добавьте команду на вкладке «Команды»
+            </p>
+          )}
         </div>
 
         <div className='flex flex-col gap-1'>
@@ -397,6 +421,28 @@ export default function AddFighterForm({
               />
             )}
           />
+        </div>
+
+        <div className='flex flex-col gap-1'>
+          <label className='text-xs font-medium text-muted-foreground'>
+            Пол
+          </label>
+          <Select
+            value={gender}
+            onValueChange={value => {
+              setGender(value as 'male' | 'female');
+              setGenderTouched(true);
+            }}
+            disabled={adding}
+          >
+            <SelectTrigger className='h-9 w-24 text-foreground bg-background'>
+              <SelectValue placeholder='Пол' />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='male'>М</SelectItem>
+              <SelectItem value='female'>Ж</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         <div className='flex flex-col gap-1'>
@@ -455,11 +501,22 @@ export default function AddFighterForm({
           />
         </div>
 
-        {matchedCategory && (
-          <div className='h-9 flex items-center px-3 bg-muted text-muted-foreground rounded-md text-xs font-medium border border-dashed max-w-xs truncate'>
-            Категория:{' '}
-            {matchedCategory.label ||
-              `${matchedCategory.age} / ${matchedCategory.weight}кг`}
+        {targets.length > 0 && (
+          <div className='flex flex-wrap gap-2'>
+            {targets.map(target => (
+              <div
+                key={target.key}
+                className='h-9 flex items-center px-3 bg-muted text-muted-foreground rounded-md text-xs font-medium border border-dashed max-w-xs truncate'
+              >
+                {target.title && (
+                  <span className='mr-1 text-foreground'>{target.title}:</span>
+                )}
+                {target.category
+                  ? target.category.label ||
+                    `${target.category.age} / ${target.category.weight} кг`
+                  : 'нет категории'}
+              </div>
+            ))}
           </div>
         )}
 

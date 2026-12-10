@@ -5,4 +5,6 @@ export interface GridInfo {
   rounds: number;
   matchesCount: number;
   hasMatches: boolean;
+  disciplineId: string | null;
+  disciplineName: string | null;
 }

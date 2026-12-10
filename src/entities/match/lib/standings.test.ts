@@ -12,7 +12,7 @@ const fighter = (
 ): StandingsFighter => ({
   id,
   name: `Боец ${id}`,
-  club: { title: `Клуб ${id}` },
+  club: { title: `Команда ${id}` },
   place,
 });
 

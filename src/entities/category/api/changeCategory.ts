@@ -9,7 +9,17 @@ export type IncomingCategory = {
   age: string;
   weight: string;
   tournamentId: string;
+  disciplineId?: string | null;
+  gender?: 'male' | 'female' | null;
 };
+
+const categoryKey = (category: {
+  disciplineId?: string | null;
+  gender?: 'male' | 'female' | null;
+  age: string;
+  weight: string;
+}) =>
+  `${category.disciplineId ?? 'none'}_${category.gender ?? 'none'}_${category.age}_${category.weight}`;
 
 export const changeCategories = async (changedCategory: IncomingCategory[]) => {
   await requireAdmin();
@@ -24,23 +34,35 @@ export const changeCategories = async (changedCategory: IncomingCategory[]) => {
       });
 
       const byId = new Map(existing.map(c => [c.id, c]));
-      const byKey = new Map(existing.map(c => [`${c.age}_${c.weight}`, c]));
+      const byKey = new Map(existing.map(c => [categoryKey(c), c]));
       const used = new Set<string>();
 
       let created = 0;
       let updated = 0;
 
       for (const item of changedCategory) {
+        const disciplineId = item.disciplineId ?? null;
+        const gender = item.gender ?? null;
         const target =
           (item.id ? byId.get(item.id) : undefined) ??
-          byKey.get(`${item.age}_${item.weight}`);
+          byKey.get(categoryKey({ ...item, disciplineId, gender }));
 
         if (target) {
           used.add(target.id);
-          if (target.age !== item.age || target.weight !== item.weight) {
+          if (
+            target.age !== item.age ||
+            target.weight !== item.weight ||
+            target.disciplineId !== disciplineId ||
+            target.gender !== gender
+          ) {
             await tx.category.update({
               where: { id: target.id },
-              data: { age: item.age, weight: item.weight },
+              data: {
+                age: item.age,
+                weight: item.weight,
+                disciplineId,
+                gender,
+              },
             });
             updated++;
           }
@@ -50,6 +72,8 @@ export const changeCategories = async (changedCategory: IncomingCategory[]) => {
               age: item.age,
               weight: item.weight,
               tournamentId,
+              disciplineId,
+              gender,
             },
           });
           created++;

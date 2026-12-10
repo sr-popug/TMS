@@ -14,7 +14,7 @@ import {
 } from '@/shared/ui/alert-dialog';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
-import { Search, Swords, Trophy } from 'lucide-react';
+import { ChevronRight, Search, Swords, Trophy } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { GridInfo } from '../types';
@@ -75,6 +75,14 @@ export default function GridsList({ tournamentId }: { tournamentId: string }) {
     });
   }, [grids, search]);
 
+  const hasDisciplines = filtered.some(grid => grid.disciplineId);
+
+  const grouped = filtered.reduce<Record<string, GridInfo[]>>((acc, grid) => {
+    const key = grid.disciplineName ?? 'Без дисциплины';
+    (acc[key] ??= []).push(grid);
+    return acc;
+  }, {});
+
   if (loading) {
     return <GridSkeleton />;
   }
@@ -130,6 +138,32 @@ export default function GridsList({ tournamentId }: { tournamentId: string }) {
         <div className='text-center py-12 text-muted-foreground'>
           <Search className='h-12 w-12 mx-auto mb-3 opacity-50' />
           <p>Ничего не найдено</p>
+        </div>
+      ) : hasDisciplines ? (
+        // Группы по дисциплинам, по умолчанию свёрнуты
+        <div className='space-y-3'>
+          {Object.entries(grouped).map(([name, list]) => (
+            <details key={name} className='border rounded-lg p-3 group'>
+              <summary className='cursor-pointer select-none font-medium flex items-center gap-2'>
+                <ChevronRight className='h-4 w-4 transition-transform group-open:rotate-90' />
+                {name}
+                <span className='text-xs text-muted-foreground'>
+                  ({list.length})
+                </span>
+              </summary>
+
+              <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-3'>
+                {list.map(grid => (
+                  <GridCard
+                    tournamentId={tournamentId}
+                    loadGrids={loadGrids}
+                    key={grid.categoryId}
+                    grid={grid}
+                  />
+                ))}
+              </div>
+            </details>
+          ))}
         </div>
       ) : (
         <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'>

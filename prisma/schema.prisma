@@ -20,8 +20,15 @@ enum Roles {
   organizer
 }
 
+enum Gender {
+  male
+  female
+}
+
 model Tournament {
   id          String     @id @default(uuid())
+  /** Вид спорта: mma, pankration, ... */
+  sport       String?
   name        String
   description String?
   info        String
@@ -33,13 +40,27 @@ model Tournament {
   endDate     DateTime?
   matches     Match[]
   clubs       Club[]
+  disciplines Discipline[]
 
   @@index([startDate])
 }
 
+model Discipline {
+  id           String     @id @default(uuid())
+  name         String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  tournamentId String
+  categories   Category[]
+
+  @@unique([tournamentId, name])
+  @@index([tournamentId])
+}
+
 model Club {
-  id    Int    @id @default(autoincrement())
+  id    Int     @id @default(autoincrement())
   title String
+  coach String?
+  city  String?
 
   tournament   Tournament? @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
   tournamentId String?
@@ -64,12 +85,16 @@ model Category {
   id           String      @id @default(uuid())
   tournament   Tournament? @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
   tournamentId String?
+  discipline   Discipline? @relation(fields: [disciplineId], references: [id], onDelete: SetNull)
+  disciplineId String?
   age          String
   weight       String
+  gender       Gender?
   fighters     Fighter[]
   matches      Match[]
 
   @@index([tournamentId])
+  @@index([disciplineId])
 }
 
 model Match {
@@ -104,6 +129,7 @@ model Fighter {
   name         String
   birthday     DateTime
   weight       Float
+  gender       Gender?
   /** Ручное распределение мест (для круговой при равенстве побед). */
   place        Int?
   club   Club? @relation(fields: [clubId], references: [id])

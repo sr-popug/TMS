@@ -1,6 +1,6 @@
 'use client';
 
-import type { RoundRobinRow } from '../lib/standings';
+import type { RoundRobinRow } from '@/entities/match/lib/standings';
 
 interface Props {
   rows: RoundRobinRow[];
@@ -33,7 +33,7 @@ export default function TiebreakControls({
 
           <select
             aria-label={`Место для ${row.name}`}
-            className='border rounded-md px-2 py-1 bg-background text-foreground disabled:opacity-50'
+            className='border rounded-md px-2 py-1 bg-background text-foreground disabled:opacity-50 w-full sm:w-auto'
             value={row.manualPlace ?? ''}
             disabled={isSaving}
             onChange={event =>

@@ -1,4 +1,5 @@
 'use server';
+import { formatCategory } from '@/entities/category/lib/formatCategory';
 import { prisma } from '@/shared/config';
 
 export const getGrids = async (tournamentId: string) => {
@@ -15,6 +16,7 @@ export const getGrids = async (tournamentId: string) => {
           fighter2: true,
         },
       },
+      discipline: true,
     },
   });
 
@@ -26,7 +28,7 @@ export const getGrids = async (tournamentId: string) => {
 
       return {
         categoryId: c.id,
-        categoryLabel: `${c.age} / ${c.weight} кг`,
+        categoryLabel: formatCategory(c),
         fightersCount: c.fighters.length,
         // Та же формула, что использует buildBracket:
         // сетка дополняется до степени двойки.
@@ -38,6 +40,8 @@ export const getGrids = async (tournamentId: string) => {
         matchesCount:
           c.matches.length || (isRoundRobin ? 3 : Math.max(1, c.fighters.length - 1)),
         hasMatches: c.matches.length > 0,
+        disciplineId: c.disciplineId,
+        disciplineName: c.discipline?.name ?? null,
       };
     })
     .sort((a, b) => b.fightersCount - a.fightersCount);

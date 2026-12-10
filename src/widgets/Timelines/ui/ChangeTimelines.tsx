@@ -161,6 +161,9 @@ export default function ChangeTimelines({
 
   return (
     <form onSubmit={handleSubmit}>
+      {/* На узких экранах таблица расписания прокручивается по горизонтали */}
+      <div className='overflow-x-auto'>
+        <div className='min-w-[560px]'>
       <div className='grid grid-cols-[172px_132px_1fr_40px] gap-2 font-bold'>
         <p className='text-center'>Дата</p>
         <p className='text-center'>Время</p>
@@ -266,6 +269,8 @@ export default function ChangeTimelines({
             </Button>
           </div>
         ))}
+      </div>
+        </div>
       </div>
 
       <Button

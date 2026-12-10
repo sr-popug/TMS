@@ -1,4 +1,4 @@
-import type { PodiumEntry } from '../lib/standings';
+import type { PodiumEntry } from '@/entities/match/lib/standings';
 
 const MEDALS: Record<1 | 2 | 3, string> = {
   1: '🥇',
@@ -8,7 +8,7 @@ const MEDALS: Record<1 | 2 | 3, string> = {
 
 export default function ResultRow({ entry }: { entry: PodiumEntry }) {
   return (
-    <div className='flex items-center gap-3 text-sm py-1'>
+    <div className='flex flex-wrap items-center gap-x-3 gap-y-1 text-sm py-1 min-w-0'>
       <span className='w-24 shrink-0 font-medium'>
         {MEDALS[entry.place]} {entry.place} место
       </span>
@@ -17,9 +17,9 @@ export default function ResultRow({ entry }: { entry: PodiumEntry }) {
         <span className='text-muted-foreground italic'>не определилось</span>
       ) : (
         <>
-          <span className='truncate'>{entry.name}</span>
+          <span className='min-w-0 truncate'>{entry.name}</span>
           {entry.club && (
-            <span className='text-xs text-muted-foreground truncate'>
+            <span className='text-xs text-muted-foreground min-w-0 truncate'>
               {entry.club}
             </span>
           )}

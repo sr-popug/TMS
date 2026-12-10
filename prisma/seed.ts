@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { prisma } from '@/shared/config';
-import { MMA_PRESET } from '@/shared/config/mmaPreset';
+import { MMA_PRESET } from '@/shared/config/categoryPresets';
 import type { Club } from '@/shared/lib/prisma/client';
 
 /**
@@ -167,6 +167,7 @@ async function main() {
 
     const tournament = await prisma.tournament.create({
       data: {
+        sport: 'mma',
         name: template.name,
         description: template.description,
         info: template.info,
@@ -181,7 +182,7 @@ async function main() {
       clubs.push(
         await prisma.club.create({
           data: {
-            title: `СК "${clubName}"`,
+            title: `Команда "${clubName}"`,
             tournamentId: tournament.id,
           },
         }),
@@ -207,36 +208,38 @@ async function main() {
 
     let fightersTotal = 0;
 
-    for (const group of MMA_PRESET) {
-      for (const weightLimit of group.weights) {
-        const category = await prisma.category.create({
-          data: {
-            tournamentId: tournament.id,
-            age: group.age,
-            weight: weightLimit,
-          },
-        });
+    for (const presetCategory of MMA_PRESET.categories) {
+      const { age, weight, gender } = presetCategory;
 
-        // От 1 до 8 бойцов в каждой категории.
-        const fightersCount = randomInt(1, 8);
-        fightersTotal += fightersCount;
+      const category = await prisma.category.create({
+        data: {
+          tournamentId: tournament.id,
+          age,
+          weight,
+          gender,
+        },
+      });
 
-        await prisma.fighter.createMany({
-          data: Array.from({ length: fightersCount }, (_, index) => ({
-            name: `${pick(LAST_NAMES)} ${pick(FIRST_NAMES)}`,
-            birthday: randomBirthday(group.age, template.startDate.getFullYear()),
-            weight: randomWeight(weightLimit),
-            order: index + 1,
-            tournamentId: tournament.id,
-            categoryId: category.id,
-            clubId: pick(clubs).id,
-          })),
-        });
-      }
+      // От 1 до 8 бойцов в каждой категории.
+      const fightersCount = randomInt(1, 8);
+      fightersTotal += fightersCount;
+
+      await prisma.fighter.createMany({
+        data: Array.from({ length: fightersCount }, (_, index) => ({
+          name: `${pick(LAST_NAMES)} ${pick(FIRST_NAMES)}`,
+          birthday: randomBirthday(age, template.startDate.getFullYear()),
+          weight: randomWeight(weight),
+          gender,
+          order: index + 1,
+          tournamentId: tournament.id,
+          categoryId: category.id,
+          clubId: pick(clubs).id,
+        })),
+      });
     }
 
     console.log(
-      `   ✅ ${MMA_PRESET.reduce((sum, group) => sum + group.weights.length, 0)} категорий, ${fightersTotal} бойцов`,
+      `   ✅ ${MMA_PRESET.categories.length} категорий, ${fightersTotal} бойцов`,
     );
   }
 

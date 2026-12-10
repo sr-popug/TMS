@@ -11,6 +11,7 @@ export async function changeTournament(data: Tournament) {
     const tournament = await prisma.tournament.update({
       where: { id: data.id },
       data: {
+        sport: data.sport,
         name: data.name,
         description: data.description,
         info: sanitizeHtml(data.info),

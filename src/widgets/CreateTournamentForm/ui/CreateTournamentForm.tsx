@@ -1,6 +1,14 @@
 'use client';
 import { addTournament } from '@/entities/tournament/api/addTournament';
+import { SPORTS } from '@/shared/config/sports';
 import { useLoadingStore } from '@/shared/model';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/shared/ui/select';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
@@ -14,6 +22,7 @@ import { DatePicker } from './DatePicker';
 import InfoEditor from './InfoEditor';
 
 const formSchema = z.object({
+  sport: z.string().min(1, 'Выберите вид спорта'),
   name: z.string().min(5, 'Минимальная длинна названия турнира 5 символов'),
   description: z.string(),
   place: z
@@ -36,6 +45,7 @@ export default function CreateTournamentForm() {
   const router = useRouter();
   const { handleSubmit, control } = useForm<formInterface>({
     defaultValues: {
+      sport: '',
       name: '',
       description: '',
       place: '',
@@ -48,6 +58,7 @@ export default function CreateTournamentForm() {
   function submitForm(val: formInterface) {
     showLoading();
     addTournament({
+      sport: val.sport,
       name: val.name,
       place: val.place,
       description: val.description,
@@ -68,6 +79,41 @@ export default function CreateTournamentForm() {
   return (
     <form id='form-rhf-demo' onSubmit={handleSubmit(submitForm)}>
       <FieldGroup>
+        <Controller
+          name='sport'
+          control={control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel className='mt-3 text-md' htmlFor='sport'>
+                Вид спорта
+              </FieldLabel>
+              <Select
+                value={field.value}
+                onValueChange={value => field.onChange(value)}
+              >
+                <SelectTrigger
+                  id='sport'
+                  aria-invalid={fieldState.invalid}
+                  className='w-full max-w-80'
+                >
+                  <SelectValue placeholder='Выберите вид спорта' />
+                </SelectTrigger>
+                <SelectContent>
+                  {SPORTS.map(sport => (
+                    <SelectItem key={sport.id} value={sport.id}>
+                      {sport.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className='text-xs text-muted-foreground'>
+                Категории создадутся автоматически по выбранному виду спорта.
+              </p>
+              {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            </Field>
+          )}
+        />
+
         <Controller
           name='name'
           control={control}
@@ -109,7 +155,7 @@ export default function CreateTournamentForm() {
             </Field>
           )}
         />
-        <div className='flex gap-5'>
+        <div className='flex flex-col sm:flex-row gap-5'>
           <Controller
             name='place'
             control={control}

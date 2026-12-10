@@ -1,6 +1,9 @@
 'use client';
 
-import { computeStandings, type StandingsMatch } from '../lib/standings';
+import {
+  computeStandings,
+  type StandingsMatch,
+} from '@/entities/match/lib/standings';
 import ResultRow from './ResultRow';
 import TiebreakControls from './TiebreakControls';
 
@@ -20,7 +23,7 @@ export default function GridResults({
   const standings = computeStandings(matches);
 
   return (
-    <section className='border rounded-xl p-4 bg-card'>
+    <section className='border rounded-xl p-4 bg-card w-full min-w-0'>
       <h3 className='font-bold text-lg mb-2'>Результаты</h3>
 
       <div>

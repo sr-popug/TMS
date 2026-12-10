@@ -1,6 +1,14 @@
 'use client';
 import { changeTournament } from '@/entities/tournament/api/changeTournament';
+import { SPORTS } from '@/shared/config/sports';
 import type { Tournament } from '@/shared/lib/prisma/client';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/shared/ui/select';
 import { useLoadingStore } from '@/shared/model';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
@@ -15,6 +23,7 @@ import { DatePicker } from './DatePicker';
 import InfoEditor from './InfoEditor';
 
 const formSchema = z.object({
+  sport: z.string(),
   name: z.string().min(5, 'Минимальная длинна названия турнира 5 символов'),
   description: z.string(),
   place: z
@@ -41,6 +50,7 @@ export default function ChangeTournamentForm({
   const router = useRouter();
   const { handleSubmit, control } = useForm<formInterface>({
     defaultValues: {
+      sport: tournament.sport ?? '',
       name: tournament.name,
       description: tournament.description || '',
       place: tournament.place,
@@ -54,6 +64,7 @@ export default function ChangeTournamentForm({
     showLoading();
     changeTournament({
       id: tournament.id,
+      sport: val.sport || null,
       name: val.name,
       place: val.place,
       description: val.description,
@@ -74,6 +85,33 @@ export default function ChangeTournamentForm({
   return (
     <form id='form-rhf-demo' onSubmit={handleSubmit(submitForm)}>
       <FieldGroup>
+        <Controller
+          name='sport'
+          control={control}
+          render={({ field }) => (
+            <Field>
+              <FieldLabel className='mt-3 text-md' htmlFor='sport'>
+                Вид спорта
+              </FieldLabel>
+              <Select
+                value={field.value}
+                onValueChange={value => field.onChange(value)}
+              >
+                <SelectTrigger id='sport' className='w-full max-w-80'>
+                  <SelectValue placeholder='Выберите вид спорта' />
+                </SelectTrigger>
+                <SelectContent>
+                  {SPORTS.map(sport => (
+                    <SelectItem key={sport.id} value={sport.id}>
+                      {sport.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+        />
+
         <Controller
           name='name'
           control={control}
@@ -115,7 +153,7 @@ export default function ChangeTournamentForm({
             </Field>
           )}
         />
-        <div className='flex gap-5'>
+        <div className='flex flex-col sm:flex-row gap-5'>
           <Controller
             name='place'
             control={control}

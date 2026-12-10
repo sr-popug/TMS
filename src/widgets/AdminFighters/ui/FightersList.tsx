@@ -1,7 +1,17 @@
 'use client';
 import { getCategories } from '@/entities/category';
+import { formatCategory } from '@/entities/category/lib/formatCategory';
+import { getClubs } from '@/entities/club';
+import { getDisciplines } from '@/entities/discipline';
 import { deleteFighter, getAllFighters } from '@/entities/fighter';
-import type { Category, Club } from '@/shared/lib/prisma/client';
+import { getTournamentById } from '@/entities/tournament/api/getTournamentById';
+import { getSport } from '@/shared/config/sports';
+import type {
+  Category,
+  Club,
+  Discipline,
+  Tournament,
+} from '@/shared/lib/prisma/client';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import {
@@ -41,6 +51,9 @@ export default function FightersList({
   const [loading, setIsLoading] = useState<boolean>(true);
   const [clubFilter, setClubFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [disciplineFilter, setDisciplineFilter] = useState('all');
+  const [disciplines, setDisciplines] = useState<Discipline[]>([]);
+  const [tournament, setTournament] = useState<Tournament | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [sortField, setSortField] = useState<SortField>('order');
   const [sortAsc, setSortAsc] = useState(true);
@@ -52,25 +65,33 @@ export default function FightersList({
     useState<FighterWithRelations | null>(null);
 
   const loadFighters = useCallback(() => {
-    Promise.all([getAllFighters(tournamentId), getCategories(tournamentId)])
-      .then(([fightersData, categoriesData]) => {
-        const data = fightersData as FighterWithRelations[];
-        setFighters(data);
-
-        const uniqueClubs = data
-          .filter(f => f.club)
-          .map(f => ({ id: f.club!.id, title: f.club!.title, tournamentId }))
-          .filter((c, i, self) => self.findIndex(t => t.id === c.id) === i)
-          .sort((a, b) => a.title.localeCompare(b.title));
-
-        setClubs(uniqueClubs);
+    Promise.all([
+      getAllFighters(tournamentId),
+      getCategories(tournamentId),
+      getDisciplines(tournamentId),
+      getTournamentById(tournamentId),
+      getClubs(tournamentId),
+    ])
+      .then(
+        ([
+          fightersData,
+          categoriesData,
+          disciplinesData,
+          tournamentData,
+          clubsData,
+        ]) => {
+          const data = fightersData as FighterWithRelations[];
+          setFighters(data);
+          setClubs(clubsData as Club[]);
 
         const uniqueCategories = (categoriesData as Category[])
           .map(c => ({
             id: c.id,
             age: c.age,
             weight: c.weight,
-            label: `${c.age} / ${c.weight} кг`,
+            gender: c.gender,
+            disciplineId: c.disciplineId,
+            label: formatCategory(c),
             tournamentId,
           }))
           .filter((c, i, self) => self.findIndex(t => t.id === c.id) === i)
@@ -80,6 +101,8 @@ export default function FightersList({
           });
 
         setCategories(uniqueCategories);
+        setDisciplines(disciplinesData as Discipline[]);
+        setTournament(tournamentData);
       })
       .catch(err => {
         const message =
@@ -113,11 +136,6 @@ export default function FightersList({
   const handleEdit = (fighter: FighterWithRelations) => {
     setEditingFighter(fighter);
   };
-  const handleClubCreated = (club: Club) => {
-    setClubs(prev =>
-      [...prev, club].sort((a, b) => a.title.localeCompare(b.title)),
-    );
-  };
   const ageGroups = [...new Set(categories.map(c => c.age))].sort();
 
   const filtered = fighters
@@ -127,7 +145,12 @@ export default function FightersList({
         clubFilter === 'all' || f.club?.id === Number(clubFilter);
       const matchesCategory =
         categoryFilter === 'all' || f.category?.id === categoryFilter;
-      return matchesSearch && matchesClub && matchesCategory;
+      const matchesDiscipline =
+        disciplineFilter === 'all' ||
+        f.category?.disciplineId === disciplineFilter;
+      return (
+        matchesSearch && matchesClub && matchesCategory && matchesDiscipline
+      );
     })
     .sort((a, b) => {
       let comparison = 0;
@@ -155,7 +178,7 @@ export default function FightersList({
 
   const groupedByClub = filtered.reduce<Record<string, FighterWithRelations[]>>(
     (acc, f) => {
-      const key = f.club?.title || 'Без клуба';
+      const key = f.club?.title || 'Без команды';
       if (!acc[key]) acc[key] = [];
       acc[key].push(f);
       return acc;
@@ -188,8 +211,10 @@ export default function FightersList({
         tournamentId={tournamentId}
         clubs={clubs}
         categories={categories}
+        disciplines={disciplines}
+        ageMode={getSport(tournament?.sport)?.ageMode ?? 'actual'}
+        tournamentDate={tournament?.startDate ?? new Date()}
         onSuccess={reloadFighters}
-        onClubCreated={handleClubCreated}
       />
 
       {editingFighter && (
@@ -218,11 +243,11 @@ export default function FightersList({
 
             <Select value={clubFilter} onValueChange={setClubFilter}>
               <SelectTrigger className='w-40'>
-                <SelectValue placeholder='Клуб' />
+                <SelectValue placeholder='Команда' />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  <SelectItem value='all'>Все клубы</SelectItem>
+                  <SelectItem value='all'>Все команды</SelectItem>
                   {clubs.map(club => (
                     <SelectItem key={club.id} value={String(club.id)}>
                       {club.title}
@@ -231,6 +256,25 @@ export default function FightersList({
                 </SelectGroup>
               </SelectContent>
             </Select>
+
+            {disciplines.length > 0 && (
+              <Select
+                value={disciplineFilter}
+                onValueChange={setDisciplineFilter}
+              >
+                <SelectTrigger className='w-44'>
+                  <SelectValue placeholder='Дисциплина' />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value='all'>Все дисциплины</SelectItem>
+                  {disciplines.map(discipline => (
+                    <SelectItem key={discipline.id} value={discipline.id}>
+                      {discipline.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
 
             <Select value={categoryFilter} onValueChange={setCategoryFilter}>
               <SelectTrigger className='w-52'>
@@ -289,7 +333,7 @@ export default function FightersList({
               { field: 'order', label: 'По умолчанию' },
               { field: 'name', label: 'По имени' },
               { field: 'weight', label: 'По весу' },
-              { field: 'club', label: 'По клубу' },
+              { field: 'club', label: 'По команде' },
             ] as const
           ).map(({ field, label }) => (
             <button

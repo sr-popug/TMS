@@ -1,3 +1,4 @@
+import { formatCategory } from '@/entities/category/lib/formatCategory';
 import { MatchWithRelations, setMatchWinner } from '@/entities/match';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -8,12 +9,20 @@ interface Props {
   tournamentId: string;
   match: MatchWithRelations;
   displayNumber?: number;
+  draggable?: boolean;
+  isDragging?: boolean;
+  onDragStart?: () => void;
+  onDragEnd?: () => void;
 }
 export default function Match({
   tournamentId,
   initialMatches,
   match,
   displayNumber,
+  draggable = false,
+  isDragging = false,
+  onDragStart,
+  onDragEnd,
 }: Props) {
   const [isWinnerPending, startWinnerTransition] = useTransition();
   const [localWinner, setLocalWinner] = useState<number | null>(match.winner);
@@ -97,7 +106,16 @@ export default function Match({
   return (
     <div
       key={match.id}
-      className='relative border rounded-lg bg-background p-3 flex flex-col justify-between group hover:border-primary/60 hover:shadow-xs transition-all duration-200 w-full'
+      draggable={draggable}
+      onDragStart={event => {
+        event.dataTransfer.setData('text/plain', match.id);
+        event.dataTransfer.effectAllowed = 'move';
+        onDragStart?.();
+      }}
+      onDragEnd={onDragEnd}
+      className={`relative border rounded-lg bg-background p-3 flex flex-col justify-between group hover:border-primary/60 hover:shadow-xs transition-all duration-200 w-full ${
+        draggable ? 'cursor-grab active:cursor-grabbing' : ''
+      } ${isDragging ? 'opacity-50' : ''}`}
     >
       <div className='flex justify-between items-center text-sm font-semibold text-muted-foreground mb-2'>
         <span className='bg-zinc-100 dark:bg-zinc-800 text-foreground px-1.5 py-0.5 rounded font-bold '>
@@ -152,7 +170,7 @@ export default function Match({
             href={`/admin/tournaments/${tournamentId}/grids/${match.categoryId}?label=${encodeURIComponent(`${match.category.age} / ${match.category.weight} кг`)}`}
             className='text-xs font-bold text-primary hover:underline inline-block'
           >
-            {match.category.age} | {match.category.weight} кг →
+            {formatCategory(match.category)} →
           </Link>
         ) : (
           <span className='text-[10px] text-muted-foreground font-medium'>

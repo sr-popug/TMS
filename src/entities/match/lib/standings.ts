@@ -12,7 +12,7 @@
 export type StandingsFighter = {
   id: number;
   name: string;
-  club: { title: string } | null;
+  club?: { title: string } | null;
   place?: number | null;
 };
 

@@ -183,6 +183,7 @@ export default function EditFighterModal({
         birthday: parsedBirthday,
         tournamentId: fighter.tournamentId,
         order: fighter.order,
+        gender: fighter.gender,
       });
 
       toast.success('Боец обновлён');
@@ -248,7 +249,7 @@ export default function EditFighterModal({
           {/* КЛУБ */}
           <div className='space-y-1'>
             <label className='text-xs font-medium text-muted-foreground'>
-              Клуб
+              Команда
             </label>
             <Select
               value={String(clubId)}
@@ -256,7 +257,7 @@ export default function EditFighterModal({
               disabled={saving}
             >
               <SelectTrigger>
-                <SelectValue placeholder='Выберите клуб' />
+                <SelectValue placeholder='Выберите команду' />
               </SelectTrigger>
               <SelectContent>
                 {clubs.map(c => (
